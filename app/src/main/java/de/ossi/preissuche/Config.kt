@@ -9,9 +9,13 @@ object Config {
     const val WEB_SEARCH_TOOL = "web_search_20250305"
     /** Seitenabruf: Claude oeffnet die Shopseiten und liest Preis + Versand nach Italien (nur Token-Kosten). */
     const val WEB_FETCH_TOOL = "web_fetch_20250910"
-    const val MAX_FETCHES = 5
+    /** Neue Versionen mit Filterung (dynamic filtering): Claude filtert viele Ergebnisse, bevor sie Tokens kosten.
+     *  Lehnt die API sie ab (400), schaltet die App selbst auf die Grundversion um (Prefs.newTools). */
+    const val WEB_SEARCH_TOOL_NEW = "web_search_20260318"
+    const val WEB_FETCH_TOOL_NEW = "web_fetch_20260318"
+    const val MAX_FETCHES = 8
     /** Pro Seite hoechstens so viele Tokens (Amazon-Seiten sind riesig). */
-    const val FETCH_MAX_TOKENS = 8000
+    const val FETCH_MAX_TOKENS = 10000
     const val CONNECT_TIMEOUT_MS = 20_000
     /** Eine Suche mit mehreren Websuchen kann dauern. */
     const val READ_TIMEOUT_MS = 180_000

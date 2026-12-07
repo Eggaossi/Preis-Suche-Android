@@ -82,6 +82,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("wantUsed", false)
         set(v) = sp.edit().putBoolean("wantUsed", v).apply()
 
+    /** Neue Websuche mit Filterung verwenden (wird automatisch false, wenn die API sie ablehnt). */
+    var newTools: Boolean
+        get() = sp.getBoolean("newTools", true)
+        set(v) = sp.edit().putBoolean("newTools", v).apply()
+
     var onlyLocalShops: Boolean
         get() = sp.getBoolean("onlyLocal", false)
         set(v) = sp.edit().putBoolean("onlyLocal", v).apply()

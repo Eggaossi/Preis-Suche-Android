@@ -397,22 +397,108 @@ class MainActivity : BaseActivity() {
             return
         }
         hideKeyboard()
-        prefs.lastQuery = q
+        if (img != null) recognizeFirst(img, q, key)
+        else runSearch(SearchTerms(q), null, q, false)
+    }
+
+    /** Schritt 1 bei Bildern: Sonnet erkennt das Produkt, dann fragt die App nach (erst danach die teure Suche). */
+    private fun recognizeFirst(img: String, q: String, key: String) {
+        searching = true
+        error = null
+        setBusy(true, "CLAUDE SCHAUT SICH DAS BILD AN ...", "ca. 5 s")
+        val app = Prefs(applicationContext)
+        pool.execute {
+            var rec: Recognition? = null
+            var err: String? = null
+            val usage: Usage = try {
+                val r = PriceSearch.recognize(img, q, key)
+                rec = r
+                r.usage
+            } catch (e: SearchException) {
+                err = e.message
+                e.usage
+            } catch (e: Exception) {
+                err = "Fehler: ${e.javaClass.simpleName}"
+                Usage()
+            }
+            app.addCost(LogEntry(System.currentTimeMillis(), "[Bild erkennen] " + (rec?.name ?: q),
+                Config.RECOGNIZE_MODEL.id, usage.inTokens, usage.outTokens, 0, usage.cost, rec != null))
+            handler.post {
+                searching = false
+                if (isDestroyed) return@post
+                setBusy(false)
+                updateBalance()
+                val r = rec
+                if (r == null) {
+                    error = err
+                    showResult()
+                } else confirmRecognition(r)
+            }
+        }
+    }
+
+    /** "Ist das richtig?" - Name aendern oder Vorschlag antippen, dann suchen. */
+    private fun confirmRecognition(r: Recognition) {
+        showResult()
+        dialogBox("Ist das richtig?") { d, box ->
+            box.addView(label(if (r.sure) "Claude hat auf dem Bild erkannt:" else "Claude ist nicht sicher. Bitte prüfen oder ändern:",
+                13f, if (r.sure) pal.muted else pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(8) })
+            val nameField = edit(r.name, "Produkt", InputType.TYPE_CLASS_TEXT).apply { isSingleLine = false; maxLines = 3 }
+            box.addView(nameField, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+            val details = listOf(
+                if (r.brand.isNotBlank()) "Marke: ${r.brand}" else "",
+                if (r.model.isNotBlank()) "Modell: ${r.model}" else "",
+                if (r.typeIt.isNotBlank()) "Italienisch: ${r.typeIt}" else "",
+                r.imagePrice?.let { "Preis auf dem Bild: ${euro(it)}" } ?: "",
+            ).filter { it.isNotBlank() }
+            if (details.isNotEmpty()) box.addView(label(details.joinToString("\n"), 12f, pal.muted),
+                lp(MATCH, WRAP).apply { topMargin = dp(6) })
+            if (r.alternatives.isNotEmpty()) {
+                box.addView(label("Oder ist es:", 12f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(10) })
+                r.alternatives.forEach { a ->
+                    box.addView(chip(a, false) { nameField.setText(a) }.apply { gravity = Gravity.START },
+                        lp(MATCH, WRAP).apply { topMargin = dp(5) })
+                }
+            }
+            val row = hRow()
+            row.addView(button("Abbrechen") { d.dismiss() }, lp(0, WRAP, 1f))
+            row.addView(button("Ja, suchen", true) {
+                val name = nameField.text.toString().trim()
+                if (name.isBlank()) return@button
+                d.dismiss()
+                field.setText(name)
+                // Unveraendert: Begriffe aus der Erkennung (Marke + Modell bzw. Produktart je Sprache)
+                val same = name == r.name
+                val bm = listOf(r.brand, r.model).filter { it.isNotBlank() }.joinToString(" ")
+                val terms = if (same) SearchTerms(name,
+                    if (r.brand.isNotBlank() && r.model.isNotBlank()) bm else r.typeIt,
+                    if (r.brand.isNotBlank() && r.model.isNotBlank()) bm else r.typeDe,
+                    if (r.features.isNotBlank()) "Merkmale: ${r.features}" else "")
+                else SearchTerms(name)
+                clearImage()
+                runSearch(terms, r.imagePrice, "[Bild] $name", true)
+            }, lp(0, WRAP, 1.3f).apply { leftMargin = dp(8) })
+            box.addView(row, lp(MATCH, WRAP).apply { topMargin = dp(14) })
+        }
+    }
+
+    /** Schritt 2: die eigentliche Preissuche (Haiku mit Websuche und Seitenabruf). */
+    private fun runSearch(terms: SearchTerms, imagePrice: Double?, logQuery: String, fromImage: Boolean) {
+        prefs.lastQuery = terms.main
+        val key = prefs.apiKey
         val c = Config.COUNTRIES[prefs.country]
         val opt = SearchOptions(key, Config.MODELS[prefs.model], c.first, c.second, prefs.maxSearches,
-            prefs.wantNew, prefs.wantUsed, prefs.onlyLocalShops)
+            prefs.wantNew, prefs.wantUsed, prefs.onlyLocalShops, prefs.newTools)
         searching = true
         error = null
         setBusy(true)
         val app = Prefs(applicationContext)
-        // Mit Bild: Erkennung lief zusaetzlich ueber Sonnet (steht so im Protokoll)
-        val modelLabel = if (img != null) "Bild+" + opt.model.id else opt.model.id
-        val logQuery = if (img != null) "[Bild] $q".trim() else q
+        val modelLabel = opt.model.id
         pool.execute {
             var res: SearchResult? = null
             var err: String? = null
             val usage: Usage = try {
-                val r = PriceSearch.run(q, img, opt)
+                val r = PriceSearch.run(terms, imagePrice, opt) { app.newTools = false }
                 res = r
                 r.usage
             } catch (e: SearchException) {
@@ -429,10 +515,7 @@ class MainActivity : BaseActivity() {
             handler.post {
                 searching = false
                 if (isDestroyed) return@post
-                if (res != null) {
-                    result = res
-                    if (img != null && pendingImage == img) clearImage()
-                }
+                if (res != null) result = res
                 error = err
                 setBusy(false)
                 updateBalance()
@@ -441,12 +524,31 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    private fun setBusy(busy: Boolean) {
+    /** "Selbst schauen": die echten Suchseiten direkt im Browser oeffnen (kostet nichts). */
+    private fun lookYourself(tIt: String, tDe: String) {
+        dialogBox("Selbst schauen") { d, box ->
+            box.addView(label("Öffnet die Suche direkt im Shop:\n$tIt" + (if (tDe != tIt) "\n$tDe" else ""), 12f, pal.muted),
+                lp(MATCH, WRAP).apply { topMargin = dp(6) })
+            ShopLinks.forSearch(tIt, tDe).forEach { l ->
+                box.addView(button(l.name) { d.dismiss(); openUrl(l.url) }, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+            }
+        }
+    }
+
+    private fun openUrl(u: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
+        } catch (_: Exception) {
+            toast("Link lässt sich nicht öffnen")
+        }
+    }
+
+    private fun setBusy(busy: Boolean, title: String = "CLAUDE SUCHT IM NETZ ...", time: String = "20-90 s") {
         progress.visibility = if (busy) View.VISIBLE else View.INVISIBLE
         searchBtn.alpha = if (busy) 0.5f else 1f
         if (busy) {
-            infoLeft.text = "CLAUDE SUCHT IM NETZ ..."
-            infoRight.text = "10-60 s"
+            infoLeft.text = title
+            infoRight.text = time
             results.removeAllViews()
             results.addView(label("Preisvergleiche und Shops werden durchsucht. Das dauert etwas, " +
                 "du kannst die App solange offen lassen.", 13f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(14) })
@@ -507,6 +609,11 @@ class MainActivity : BaseActivity() {
         if (r.hint.isNotBlank()) {
             results.addView(label("Hinweis: " + r.hint, 12f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(12) })
         }
+        val tIt = r.termIt.ifBlank { r.product }
+        val tDe = r.termDe.ifBlank { r.product }
+        results.addView(button("SELBST SCHAUEN (Trovaprezzi, Amazon, eBay ...)") { lookYourself(tIt, tDe) }.apply {
+            letterSpacing = 0.05f
+        }, lp(MATCH, WRAP).apply { topMargin = dp(14) })
     }
 
     private fun meta(o: Offer): String {

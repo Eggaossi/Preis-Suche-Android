@@ -70,6 +70,19 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   BESTER GESAMTPREIS bevorzugt genau passende. Websuchen-Auswahl jetzt 5/8/12 (Vorgabe 8).
   Erster Versuch (Lauf 4) scheiterte am Kompilieren (Zeilenumbruch im Text), Lauf 5 = Version 1.0.5 gruen.
   Version 1.0.5 NUR gebaut, NICHT am Handy getestet.
+07.12.2026: 1.0.5 am Handy: Foto Handschleifer -> Sonnet erkannte "Schleifband 75x533", Suche fand nur 2
+  unbekannte Shops ohne Versand -> "alles Quatsch". Sonnet als Suchmodell (20-30 Cent) vom Nutzer ABGELEHNT (zu teuer).
+07.12.2026 naechster Build (Wunsch "bauen und Suche verbessern"):
+  (1) Bild: zuerst PriceSearch.recognize (Sonnet, eigener Log-Eintrag "[Bild erkennen] ..."), dann Dialog
+      "Ist das richtig?" (Name aenderbar, 2-3 Alternativen zum Antippen, Abbrechen / Ja, suchen); erst dann Suche
+      mit Text (Begriffe it/de aus Erkennung: Marke+Modell oder Produktart).
+  (2) Neue Werkzeuge web_search_20260318 + web_fetch_20260318 (dynamic filtering), bei HTTP 400 automatisch
+      Grundversion (Prefs.newTools=false, Einstellung "Filterung"); max. 8 Seitenabrufe a 10000 Tokens.
+      ShopLinks.kt: Such-URLs (Trovaprezzi, Idealo.it, Amazon.it/.de, eBay.it/.de Sofort-Kaufen nach Preis+Versand,
+      Geizhals) stehen in der Nutzer-Nachricht, damit Claude sie mit web_fetch oeffnen darf (Regel: nur URLs aus
+      Nutzer-Nachricht/Suchergebnissen). Claude liefert begriff_it/begriff_de.
+  (3) Knopf SELBST SCHAUEN unter dem Ergebnis: dieselben Such-Links im Browser (kostenlos).
+  Suchmodell bleibt Haiku. NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

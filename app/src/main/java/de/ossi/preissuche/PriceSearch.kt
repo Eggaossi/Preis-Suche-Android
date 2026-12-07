@@ -76,9 +76,13 @@ class SearchResult(
     val seconds: Int,
     /** Preis, der nur auf dem Screenshot/Foto stand (nicht im Netz bestaetigt) - nur zum Vergleich. */
     val imagePrice: Double? = null,
+    /** Beste Suchbegriffe (fuer "Selbst schauen") */
+    val termIt: String = "",
+    val termDe: String = "",
 ) {
     fun toJson(): String = JSONObject().put("produkt", product).put("hinweis", hint)
         .put("preis_bild", imagePrice ?: JSONObject.NULL)
+        .put("begriff_it", termIt).put("begriff_de", termDe)
         .put("angebote", JSONArray().apply { offers.forEach { put(it.toJson()) } })
         .put("in", usage.inTokens).put("out", usage.outTokens).put("ws", usage.webSearches).put("c", usage.cost)
         .put("s", seconds).toString()
@@ -89,15 +93,15 @@ class SearchResult(
             val a = o.optJSONArray("angebote") ?: JSONArray()
             SearchResult(o.optString("produkt"), (0 until a.length()).mapNotNull { Offer.from(a.getJSONObject(it)) },
                 o.optString("hinweis"), Usage(o.optLong("in"), o.optLong("out"), o.optInt("ws"), o.optDouble("c", 0.0)),
-                o.optInt("s"), Offer.num(o.opt("preis_bild")))
+                o.optInt("s"), Offer.num(o.opt("preis_bild")), o.optString("begriff_it"), o.optString("begriff_de"))
         } catch (_: Exception) {
             null
         }
     }
 }
 
-/** Fehler mit dem bis dahin angefallenen Verbrauch (der kostet trotzdem). */
-class SearchException(msg: String, val usage: Usage) : Exception(msg)
+/** Fehler mit dem bis dahin angefallenen Verbrauch (der kostet trotzdem). code = HTTP-Code (0 = kein HTTP-Fehler). */
+class SearchException(msg: String, val usage: Usage, val code: Int = 0) : Exception(msg)
 
 /** Einstellungen fuer eine Suche (Kopie, damit der Hintergrund-Thread nicht auf Prefs zugreift). */
 class SearchOptions(
@@ -109,23 +113,102 @@ class SearchOptions(
     val wantNew: Boolean,
     val wantUsed: Boolean,
     val onlyLocal: Boolean,
+    /** true = neue Websuche mit Filterung (dynamic filtering), false = Grundversion */
+    val newTools: Boolean,
 )
 
-/** Preissuche ueber die Claude API mit Websuche. Claude antwortet am Ende mit JSON. */
+/** Was Sonnet auf dem Bild erkannt hat (wird dem Nutzer zur Bestaetigung gezeigt). */
+class Recognition(
+    val name: String,
+    val brand: String,
+    val model: String,
+    val typeDe: String,
+    val typeIt: String,
+    val features: String,
+    val sure: Boolean,
+    val imagePrice: Double?,
+    /** 2-3 andere Moeglichkeiten, wenn unsicher */
+    val alternatives: List<String>,
+    val usage: Usage,
+)
+
+/** Suchbegriffe fuer eine Suche (aus Eingabe oder bestaetigter Bild-Erkennung). */
+class SearchTerms(val main: String, val itTerm: String = "", val deTerm: String = "", val extra: String = "") {
+    val termIt: String get() = itTerm.ifBlank { main }
+    val termDe: String get() = deTerm.ifBlank { main }
+}
+
+/** Preissuche ueber die Claude API mit Websuche und Seitenabruf. Claude antwortet am Ende mit JSON. */
 object PriceSearch {
 
-    /** imageJpegB64: Screenshot/Foto als JPEG in Base64 (oder null). */
-    fun run(query: String, imageJpegB64: String?, opt: SearchOptions): SearchResult {
+    /** Bild erkennen (Sonnet, ohne Websuche). Ergebnis zeigt die App zur Bestaetigung. */
+    fun recognize(img: String, query: String, key: String): Recognition {
+        val usage = Usage()
+        val m = Config.RECOGNIZE_MODEL
+        val extra = if (query.isNotBlank()) "Zusatz von mir: $query" else ""
+        val prompt = """
+Auf dem Bild (Foto oder Screenshot) ist ein Produkt, das ich günstig kaufen möchte.
+$extra
+Erkenne es so genau wie möglich: Marke, Modell/Artikelnummer (Text auf dem Bild, Etikett, Verpackung, Form, typische Merkmale).
+Achte auf das ganze Gerät, nicht nur auf Verbrauchsmaterial daran (z.B. Schleifklotz MIT eingespanntem Schleifpapier = Schleifklotz).
+Ist keine Marke zu sehen, beschreibe die Produktart genau, damit man es im Shop findet.
+Gib 2-3 andere Möglichkeiten an, falls du nicht sicher bist. Ein Preis auf dem Bild nur in "preis_bild".
+Antworte NUR mit JSON:
+{"produkt":"bester Suchname (deutsch)","marke":"","modell":"","art_de":"Suchbegriff deutsch","art_it":"Suchbegriff italienisch",
+ "merkmale":"kurz","sicher":true,"alternativen":["...","..."],"preis_bild":null}
+""".trim()
+        val body = JSONObject().put("model", m.id).put("max_tokens", Config.RECOGNIZE_MAX_TOKENS)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", JSONArray()
+                .put(JSONObject().put("type", "image").put("source", JSONObject().put("type", "base64")
+                    .put("media_type", "image/jpeg").put("data", img)))
+                .put(JSONObject().put("type", "text").put("text", prompt)))))
+        val resp = post(body, key, usage)
+        addUsage(resp, m, usage)
+        val j = extractJson(textOf(resp)) ?: JSONObject()
+        val alt = j.optJSONArray("alternativen")
+        val alts = if (alt == null) emptyList() else (0 until alt.length()).map { alt.optString(it) }.filter { it.isNotBlank() }
+        return Recognition(
+            name = j.optString("produkt").ifBlank { query.ifBlank { "Produkt auf dem Bild" } },
+            brand = j.optString("marke"),
+            model = j.optString("modell"),
+            typeDe = j.optString("art_de"),
+            typeIt = j.optString("art_it"),
+            features = j.optString("merkmale"),
+            sure = j.optBoolean("sicher", false),
+            imagePrice = Offer.num(j.opt("preis_bild")),
+            alternatives = alts.take(3),
+            usage = usage,
+        )
+    }
+
+    /**
+     * Preissuche. Versucht zuerst die neue Websuche mit Filterung; lehnt die API das ab (400),
+     * wird automatisch mit der Grundversion wiederholt (onFallback meldet das, damit es gespeichert wird).
+     */
+    fun run(terms: SearchTerms, imagePrice: Double?, opt: SearchOptions, onFallback: () -> Unit): SearchResult {
         val start = System.currentTimeMillis()
         val usage = Usage()
-        // Bild: zuerst Sonnet erkennen lassen (ohne Websuche), dann sucht Haiku nur mit Text
-        var rec: Recognition? = null
-        val content: String = if (imageJpegB64 == null) userPrompt(query, opt) else {
-            val r = recognize(imageJpegB64, query, opt.key, usage)
-            rec = r
-            recognizedPrompt(r, query, opt)
+        var newTools = opt.newTools
+        val json: JSONObject = try {
+            search(terms, opt, newTools, usage)
+        } catch (e: SearchException) {
+            if (newTools && e.code == 400) {
+                newTools = false
+                onFallback()
+                search(terms, opt, false, usage)
+            } else throw e
         }
-        val messages = JSONArray().put(JSONObject().put("role", "user").put("content", content))
+        val arr = json.optJSONArray("angebote") ?: JSONArray()
+        val offers = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> Offer.from(o) } }
+            .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
+        val secs = ((System.currentTimeMillis() - start) / 1000).toInt()
+        return SearchResult(json.optString("produkt").ifBlank { terms.main }, offers, json.optString("hinweis"),
+            usage, secs, imagePrice, json.optString("begriff_it").ifBlank { terms.termIt },
+            json.optString("begriff_de").ifBlank { terms.termDe })
+    }
+
+    private fun search(terms: SearchTerms, opt: SearchOptions, newTools: Boolean, usage: Usage): JSONObject {
+        val messages = JSONArray().put(JSONObject().put("role", "user").put("content", userPrompt(terms, opt)))
         var last: JSONObject? = null
         for (round in 1..Config.MAX_ROUNDS) {
             val body = JSONObject()
@@ -133,7 +216,7 @@ object PriceSearch {
                 .put("max_tokens", Config.MAX_TOKENS)
                 .put("system", systemPrompt(opt))
                 .put("messages", messages)
-                .put("tools", JSONArray().put(tool(opt)).put(fetchTool()))
+                .put("tools", JSONArray().put(searchTool(opt, newTools)).put(fetchTool(newTools)))
             val resp = post(body, opt.key, usage)
             addUsage(resp, opt.model, usage)
             last = resp
@@ -144,91 +227,22 @@ object PriceSearch {
             }
             break
         }
-        val text = textOf(last)
-        val json = extractJson(text)
+        return extractJson(textOf(last))
             ?: throw SearchException("Claude hat keine lesbare Liste geschickt. Bitte nochmal suchen oder genauer eingeben.", usage)
-        val arr = json.optJSONArray("angebote") ?: JSONArray()
-        val offers = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> Offer.from(o) } }
-            .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
-        val secs = ((System.currentTimeMillis() - start) / 1000).toInt()
-        val product = json.optString("produkt").ifBlank { rec?.name ?: query }
-        val hint = listOfNotNull(rec?.let { if (!it.sure) "Bild nicht eindeutig erkannt." else null },
-            json.optString("hinweis").takeIf { it.isNotBlank() }).joinToString(" ")
-        return SearchResult(product, offers, hint, usage, secs, rec?.imagePrice ?: Offer.num(json.opt("preis_bild")))
     }
 
-    /** Was Sonnet auf dem Bild erkannt hat. */
-    class Recognition(
-        val name: String,
-        val brand: String,
-        val model: String,
-        val typeDe: String,
-        val typeIt: String,
-        val features: String,
-        val sure: Boolean,
-        val imagePrice: Double?,
-    )
-
-    private fun recognize(img: String, query: String, key: String, usage: Usage): Recognition {
-        val m = Config.RECOGNIZE_MODEL
-        val extra = if (query.isNotBlank()) "Zusatz von mir: $query" else ""
-        val prompt = """
-Auf dem Bild (Foto oder Screenshot) ist ein Produkt, das ich günstig kaufen möchte.
-$extra
-Erkenne es so genau wie möglich: Marke, Modell/Artikelnummer (Text auf dem Bild, Etikett, Verpackung, Form, typische Merkmale).
-Ist keine Marke zu sehen, beschreibe die Produktart genau (wofür, Größe/Maße geschätzt, Material, besondere Merkmale),
-damit man ähnliche Produkte findet. Ein Preis auf dem Bild nur in "preis_bild".
-Antworte NUR mit JSON:
-{"produkt":"bester Suchname","marke":"","modell":"","art_de":"Produktart auf Deutsch","art_it":"Produktart auf Italienisch",
- "merkmale":"kurz","sicher":true,"preis_bild":null}
-""".trim()
-        val body = JSONObject().put("model", m.id).put("max_tokens", Config.RECOGNIZE_MAX_TOKENS)
-            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", JSONArray()
-                .put(JSONObject().put("type", "image").put("source", JSONObject().put("type", "base64")
-                    .put("media_type", "image/jpeg").put("data", img)))
-                .put(JSONObject().put("type", "text").put("text", prompt)))))
-        val resp = post(body, key, usage)
-        addUsage(resp, m, usage)
-        val j = extractJson(textOf(resp)) ?: JSONObject()
-        return Recognition(
-            name = j.optString("produkt").ifBlank { query.ifBlank { "Produkt auf dem Bild" } },
-            brand = j.optString("marke"),
-            model = j.optString("modell"),
-            typeDe = j.optString("art_de"),
-            typeIt = j.optString("art_it"),
-            features = j.optString("merkmale"),
-            sure = j.optBoolean("sicher", false),
-            imagePrice = Offer.num(j.opt("preis_bild")),
-        )
-    }
-
-    private fun recognizedPrompt(r: Recognition, query: String, opt: SearchOptions): String {
-        val sb = StringBuilder("Produkt (von einem Foto erkannt): ${r.name}\n")
-        if (r.brand.isNotBlank()) sb.append("Marke: ${r.brand}\n")
-        if (r.model.isNotBlank()) sb.append("Modell/Artikelnummer: ${r.model}\n")
-        if (r.typeDe.isNotBlank()) sb.append("Produktart deutsch: ${r.typeDe}\n")
-        if (r.typeIt.isNotBlank()) sb.append("Produktart italienisch: ${r.typeIt}\n")
-        if (r.features.isNotBlank()) sb.append("Merkmale: ${r.features}\n")
-        if (query.isNotBlank()) sb.append("Zusatz von mir: $query\n")
-        sb.append("\nSuche die günstigsten Angebote mit Lieferung nach ${opt.countryName}.")
-        if (r.brand.isBlank() || r.model.isBlank() || !r.sure)
-            sb.append(" Marke/Modell sind nicht sicher bekannt: suche nach der Produktart und zeige die günstigsten " +
-                "passenden Produkte mit \"aehnlich\": true.")
-        return sb.toString()
-    }
-
-    private fun tool(opt: SearchOptions): JSONObject {
+    private fun searchTool(opt: SearchOptions, newTools: Boolean): JSONObject {
         val loc = JSONObject().put("type", "approximate").put("country", opt.countryCode)
         if (opt.countryCode == "IT") loc.put("city", Config.DEFAULT_CITY).put("region", Config.DEFAULT_REGION)
         return JSONObject()
-            .put("type", Config.WEB_SEARCH_TOOL)
+            .put("type", if (newTools) Config.WEB_SEARCH_TOOL_NEW else Config.WEB_SEARCH_TOOL)
             .put("name", "web_search")
             .put("max_uses", opt.maxSearches)
             .put("user_location", loc)
     }
 
-    private fun fetchTool(): JSONObject = JSONObject()
-        .put("type", Config.WEB_FETCH_TOOL)
+    private fun fetchTool(newTools: Boolean): JSONObject = JSONObject()
+        .put("type", if (newTools) Config.WEB_FETCH_TOOL_NEW else Config.WEB_FETCH_TOOL)
         .put("name", "web_fetch")
         .put("max_uses", Config.MAX_FETCHES)
         .put("max_content_tokens", Config.FETCH_MAX_TOKENS)
@@ -243,58 +257,52 @@ Antworte NUR mit JSON:
         val shops = if (opt.onlyLocal) "Nur Shops mit Sitz in $land." else "Shops aus ganz Europa, wenn sie nach $land liefern."
         return """
 Du bist ein Preisvergleichs-Assistent für einen Käufer in $land.
-Suche mit der Websuche aktuelle Angebote für das genannte Produkt. Nutze Preisvergleichsseiten
-(z.B. trovaprezzi.it, idealo.it, idealo.de, geizhals.at, geizhals.de, google shopping) und große Shops.
-SUCHBEGRIFFE: Suche mit Marke + Modellnummer UND mit dem Produktnamen in der jeweiligen Landessprache:
-italienisch für .it-Seiten (z.B. "levigatrice manuale wolfcraft 2891000"), deutsch für .de/.at-Seiten.
-Mache immer auch gezielte Suchen nur auf den Marktplätzen, z.B. "<Begriff italienisch> site:amazon.it",
-"<Begriff deutsch> site:amazon.de", "<Begriff italienisch> site:ebay.it", "<Begriff deutsch> site:ebay.de".
-Amazon.de ist mit Versand oft billiger als Amazon.it.
 
-Regeln:
-- Genau dasselbe Produkt bzw. Modell. Kein Zubehör, keine anderen Sets/Varianten. Weicht ein Angebot ab (z.B. ohne Akku), schreibe das in "hinweis".
-- Ist keine Marke/kein Modell bekannt: NICHT aufgeben, sondern nach der Produktart suchen (deutsch und italienisch)
-  und die günstigsten passenden Produkte mit "aehnlich": true liefern. Bei genau passenden Angeboten "aehnlich": false.
+VORGEHEN:
+1. Öffne mit web_fetch ZUERST die Such-Links aus meiner Nachricht (Preisvergleiche und Marktplätze). Dort stehen echte
+   Angebote mit Preisen. Nimm die passenden günstigsten Treffer daraus.
+2. Ergänze mit web_search (Marke + Modell, deutsch UND italienisch, auch "site:amazon.it", "site:ebay.it" usw.).
+3. Öffne die Seiten der günstigsten Kandidaten mit web_fetch und lies Preis, Versandkosten nach $land und Lieferzeit ab.
+   Bei amazon.de/amazon.at prüfe ausdrücklich, ob nach $land geliefert wird und was der Versand kostet.
+Gibt eine Seite nichts her (blockiert, leer), mach mit der nächsten weiter - nicht aufgeben.
+
+REGELN:
+- Genau dasselbe Produkt bzw. Modell. Kein Zubehör, keine anderen Sets/Varianten. Abweichungen in "hinweis".
+- Ist keine Marke/kein Modell bekannt: nach der Produktart suchen und die günstigsten passenden Produkte mit
+  "aehnlich": true liefern (nur echte Produkte dieser Art, kein Zubehör/Verbrauchsmaterial dafür).
 - Zustand: $zustand.
 - $shops Nur Angebote, die nach $land liefern.
-- Preise in Euro inklusive MwSt. Versandkosten nach $land sind PFLICHT für einen fairen Vergleich:
-  Öffne mit web_fetch die Angebotsseiten der günstigsten Kandidaten (zuerst die billigsten) und lies dort
-  Preis, Versandkosten nach $land und Lieferzeit ab. Bei amazon.de/amazon.at prüfe ausdrücklich, ob nach
-  $land geliefert wird und was der Versand dorthin kostet (kleine Artikel haben oft hohe Auslandsversandkosten).
-  Nur wenn die Versandkosten wirklich nicht zu finden sind: "versand": null.
-- Ein Preis, der NUR auf dem mitgeschickten Bild steht, ist KEIN Angebot. Trage ihn nur in "preis_bild" ein.
-  Jedes Angebot muss im Netz gefunden und bestätigt sein.
-- Erfinde NIE Preise, Shops oder Links. Nimm nur, was in den Suchergebnissen steht. Lieber weniger Angebote als falsche.
-- "url": die Seite des Angebots oder der Vergleichsseite aus den Suchergebnissen.
-- Bei eBay nur "Sofort-Kaufen", keine laufenden Auktionen. Gib bei eBay "verkaeufer" an: "gewerblich" oder "privat".
-- FAKE-SHOP-SCHUTZ: Lass Shops weg, die verdächtig sind (Preis weit unter allen anderen, kein Impressum,
-  ganz neue Domain, Warnungen im Netz, z.B. Watchlist Internet oder Verbraucherzentrale).
-  "vertrauen": "ok" bei bekannten Shops/Marktplätzen oder Shops mit Gütesiegel (Trusted Shops, Trustpilot,
-  eKomi, idealo-Bewertungen); "pruefen" bei unbekannten Shops ohne solche Hinweise. Grund kurz in "hinweis".
-- Höchstens 12 Angebote, je Shop nur das günstigste (amazon.it und amazon.de zählen als verschiedene Shops).
-- Mach nicht mehr Websuchen und Seitenabrufe als nötig.
+- Preise in Euro inklusive MwSt. "versand": Versandkosten nach $land; nur wenn wirklich nicht zu finden: null.
+- Erfinde NIE Preise, Shops oder Links. Nimm nur, was du auf den Seiten bzw. in den Suchergebnissen gelesen hast.
+- "url": die Seite des Angebots (oder die Vergleichsseite).
+- Bei eBay nur "Sofort-Kaufen", keine laufenden Auktionen; "verkaeufer": "gewerblich" oder "privat".
+- FAKE-SHOP-SCHUTZ: verdächtige Shops weglassen (Preis weit unter allen anderen, kein Impressum, ganz neue Domain,
+  Warnungen im Netz). "vertrauen": "ok" bei bekannten Shops/Marktplätzen oder mit Gütesiegel/Bewertungen,
+  "pruefen" bei unbekannten Shops.
+- Höchstens 12 Angebote, je Shop das günstigste (amazon.it und amazon.de zählen getrennt).
+- "begriff_it"/"begriff_de": die Suchbegriffe, mit denen man das Produkt in italienischen/deutschen Shops am besten findet.
 
 Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
-{"produkt":"genauer Produktname","hinweis":"kurzer Hinweis auf Deutsch oder leer","preis_bild":null,
- "angebote":[{"shop":"Shopname","quelle":"z.B. Idealo, Trovaprezzi, Geizhals oder Shop direkt",
+{"produkt":"genauer Produktname","hinweis":"kurzer Hinweis auf Deutsch oder leer","begriff_it":"","begriff_de":"",
+ "angebote":[{"shop":"Shopname","quelle":"z.B. Trovaprezzi, Idealo, eBay oder Shop direkt",
  "preis":89.90,"versand":0,"lieferzeit":"2-3 Tage","zustand":"neu","url":"https://...","hinweis":"",
  "vertrauen":"ok","verkaeufer":"","aehnlich":false}]}
 """.trim()
     }
 
-    private fun imagePrompt(query: String, opt: SearchOptions): String =
-        "Auf diesem Bild (Screenshot oder Foto) ist ein Produkt zu sehen. Erkenne Marke und genaues Modell " +
-            "(Text auf dem Bild, Verpackung, Typenschild) und suche dann die günstigsten Angebote mit Lieferung nach " +
-            "${opt.countryName}." + (if (query.isNotBlank()) "\nZusatz von mir: $query" else "") +
-            "\nSteht auf dem Bild ein Preis, trage ihn nur in \"preis_bild\" ein (nicht als Angebot)." +
-            "\nWenn du das Produkt nicht sicher erkennst, schreibe das in \"hinweis\" und suche nach der besten Vermutung."
-
-    private fun userPrompt(query: String, opt: SearchOptions): String =
-        if (query.contains("http://") || query.contains("https://"))
-            "Dieses Produkt wurde mir aus einer App geteilt (Titel und/oder Link):\n$query\n\n" +
-                "Finde heraus, welches Produkt das ist, und suche die günstigsten Angebote mit Lieferung nach ${opt.countryName}."
-        else
-            "Produkt: $query\n\nSuche die günstigsten Angebote mit Lieferung nach ${opt.countryName}."
+    /** Die Such-Links stehen in der Nutzer-Nachricht, damit Claude sie mit web_fetch oeffnen darf. */
+    private fun userPrompt(t: SearchTerms, opt: SearchOptions): String {
+        val sb = StringBuilder()
+        if (t.main.contains("http://") || t.main.contains("https://"))
+            sb.append("Dieses Produkt wurde mir aus einer App geteilt (Titel und/oder Link):\n${t.main}\n")
+        else sb.append("Produkt: ${t.main}\n")
+        if (t.itTerm.isNotBlank()) sb.append("Suchbegriff italienisch: ${t.itTerm}\n")
+        if (t.deTerm.isNotBlank()) sb.append("Suchbegriff deutsch: ${t.deTerm}\n")
+        if (t.extra.isNotBlank()) sb.append(t.extra).append('\n')
+        sb.append("\nSuche die günstigsten Angebote mit Lieferung nach ${opt.countryName}.\n\nSuch-Links zum Öffnen:\n")
+        ShopLinks.forSearch(t.termIt, t.termDe).forEach { sb.append("- ${it.name}: ${it.url}\n") }
+        return sb.toString()
+    }
 
     private fun post(body: JSONObject, key: String, usage: Usage): JSONObject {
         val con = try {
@@ -321,7 +329,7 @@ Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
             } catch (_: Exception) {
                 ""
             }
-            throw SearchException(errorText(code, apiMsg), usage)
+            throw SearchException(errorText(code, apiMsg), usage, code)
         } catch (e: SearchException) {
             throw e
         } catch (e: UnknownHostException) {

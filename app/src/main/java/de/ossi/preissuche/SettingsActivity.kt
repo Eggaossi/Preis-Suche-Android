@@ -134,6 +134,12 @@ class SettingsActivity : BaseActivity() {
         }.toTypedArray()))
         box.addView(label("Jede Websuche kostet 0,01 \$. Mehr Websuchen finden mehr Shops, kosten aber mehr.",
             11f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(3) })
+        box.addView(optionRow("Filterung",
+            small("Neu (empfohlen)", prefs.newTools) { save(); prefs.newTools = true; recreate() },
+            small("Grundversion", !prefs.newTools) { save(); prefs.newTools = false; recreate() }))
+        box.addView(label("Neu = Websuche und Seitenabruf mit Filterung (mehr Ergebnisse für gleiches Geld). " +
+            "Lehnt Claude sie ab, stellt die App selbst auf Grundversion um.", 11f, pal.muted),
+            lp(MATCH, WRAP).apply { topMargin = dp(3) })
 
         // --- Design ---
         section(box, "Design")
@@ -188,7 +194,8 @@ class SettingsActivity : BaseActivity() {
         section(box, "Über die App")
         box.addView(label("Preis-Suche fragt Claude (Anthropic) mit Websuche nach den günstigsten Angeboten: " +
             "Preisvergleiche wie Trovaprezzi, Idealo und Geizhals sowie Amazon.it/.de/.at und eBay.it/.de.\n" +
-            "• Foto machen oder Bild/Screenshot wählen: Sonnet erkennt das Produkt (ca. 1 Cent), dann sucht das gewählte Modell. Ohne Marke werden ähnliche Produkte gezeigt (ÄHNLICH). Ein Preis auf dem Bild zählt nur zum Vergleich.\n" +
+            "• Foto machen oder Bild/Screenshot wählen: Sonnet erkennt das Produkt (ca. 1 Cent) und fragt \"Ist das richtig?\". Erst nach deinem OK sucht das gewählte Modell. Ohne Marke werden ähnliche Produkte gezeigt (ÄHNLICH).\n" +
+            "• SELBST SCHAUEN öffnet Trovaprezzi, Idealo, Amazon.it/.de, eBay.it/.de und Geizhals mit dem passenden Suchbegriff (kostenlos).\n" +
             "• Claude öffnet die Shopseiten und liest Preis und Versand nach Italien ab. Angebote mit unbekanntem Versand stehen unten.\n" +
             "• Fake-Shop-Schutz: verdächtige Shops lässt Claude weg, unbekannte Shops sind mit SHOP PRÜFEN markiert.\n" +
             "• Sortiert nach Gesamtpreis inklusive Versand ins Lieferland.\n" +
