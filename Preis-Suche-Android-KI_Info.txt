@@ -68,7 +68,8 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   ohne Websuche, ca. 1 Cent), danach sucht das gewaehlte Modell nur mit Text (Log "Bild Sonnet + Haiku");
   (5) ohne Marke/Modell nicht aufgeben: Suche nach Produktart, Angebote "aehnlich": true -> Schild AEHNLICH,
   BESTER GESAMTPREIS bevorzugt genau passende. Websuchen-Auswahl jetzt 5/8/12 (Vorgabe 8).
-  Build 4 NUR gebaut, NICHT am Handy getestet.
+  Erster Versuch (Lauf 4) scheiterte am Kompilieren (Zeilenumbruch im Text), Lauf 5 = Version 1.0.5 gruen.
+  Version 1.0.5 NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).
