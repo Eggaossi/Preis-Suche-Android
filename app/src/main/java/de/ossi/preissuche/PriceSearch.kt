@@ -24,13 +24,17 @@ class Offer(
     val seller: String = "",
     /** true = nicht genau das gesuchte Produkt, sondern ein aehnliches (wenn keine Marke erkannt) */
     val similar: Boolean = false,
+    /** Haendlerbewertung von der Angebotsseite (eBay), z.B. "sinergeek · 757 Bewertungen · 100 %" - wird nachgeladen */
+    var rating: String = "",
 ) {
     val total: Double get() = price + (shipping ?: 0.0)
+    /** eBay/Amazon: Marktplatz mit Kaeuferschutz */
+    val marketplace: Boolean get() = isMarket(source) || isMarket(shop)
     val doubtful: Boolean get() = trust.equals("pruefen", true) || trust.equals("prüfen", true)
 
     fun toJson(): JSONObject = JSONObject().put("shop", shop).put("quelle", source).put("preis", price)
         .put("versand", shipping ?: JSONObject.NULL).put("lieferzeit", delivery).put("zustand", condition)
-        .put("url", url).put("hinweis", note).put("vertrauen", trust).put("verkaeufer", seller).put("aehnlich", similar)
+        .put("url", url).put("hinweis", note).put("vertrauen", trust).put("verkaeufer", seller).put("aehnlich", similar).put("bewertung", rating)
 
     companion object {
         fun from(o: JSONObject): Offer? {
@@ -48,8 +52,11 @@ class Offer(
                 trust = o.optString("vertrauen").ifBlank { "ok" },
                 seller = o.optString("verkaeufer"),
                 similar = o.optBoolean("aehnlich", false),
+                rating = o.optString("bewertung"),
             )
         }
+
+        fun isMarket(s: String): Boolean = s.lowercase().let { it.startsWith("ebay") || it.startsWith("amazon") }
 
         /** Zahl auch aus "89,90 €" oder "1.299,00" lesen. */
         fun num(v: Any?): Double? = when (v) {
@@ -178,7 +185,10 @@ Nimm jeweils den GÄNGIGSTEN Begriff, unter dem Shops das Produkt verkaufen (wie
 bzw. Amazon.de), keinen umschreibenden oder erfundenen Ausdruck.
 "art": werkzeug (Werkzeug, Heimwerken, Haushalt, Garten), technik (Elektronik, Elektro, Haushaltsgeraete, Kamera),
 pc (Computer, Notebook, PC-Teile, Handy, Tablet, Smartwatch) oder sonst.
-Antworte NUR mit JSON: {"de":"Suchbegriff deutsch","it":"Suchbegriff italienisch","art":"werkzeug"}
+Beispiele für "art": Mini-PC, Notebook, Grafikkarte, SSD, Handy, iPhone, Tablet = pc; Lötkolben, Multimeter, Kopfhörer,
+Fernseher, Kaffeemaschine = technik; Schleifklotz, Akkuschrauber, Zange, Dübel = werkzeug. Kennst du ein Modell
+(z.B. "MINIX Z300-0dB" = Mini-PC), nimm die Art des Produkts.
+Antworte NUR mit dem JSON, ohne Erklärung: {"de":"Suchbegriff deutsch","it":"Suchbegriff italienisch","art":"pc"}
 """.trim()
             val body = JSONObject().put("model", m.id).put("max_tokens", Config.TERMS_MAX_TOKENS)
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
@@ -307,7 +317,9 @@ REGELN:
 - Halte alles knapp: "hinweis" je Angebot hoechstens 8 Woerter, oft leer. Keine Erklaerungen ausserhalb des JSON.
 - "quelle": Name der Seite (z.B. Trovaprezzi, eBay.it); "shop": Händler, wenn genannt, sonst die Seite.
 - Erfinde NIE Preise oder Shops - nur was im Text steht. Lieber weniger Angebote als falsche.
-- "vertrauen": "ok" bei bekannten Shops/Marktplätzen oder Bewertungen; "pruefen" bei unbekannten Händlern.
+- "vertrauen": "ok" bei bekannten Shops, bei eBay und Amazon IMMER "ok" (Käuferschutz; fehlende Bewertung in der
+  Trefferliste ist KEIN Grund); "pruefen" nur bei unbekannten Shops außerhalb der Marktplätze. Schreib bei eBay/Amazon
+  nichts wie "Bewertung nicht sichtbar" in "hinweis".
 - Aus JEDER Seite höchstens 3 Angebote: die 3 BILLIGSTEN passenden (Gesamtpreis mit Versand) - nicht die ersten,
   nicht die gesponserten. Vergleiche nur im Kopf, schreib KEINEN Vergleich und keine Überlegungen auf.
   Insgesamt höchstens ${Config.EXTRACT_MAX_OFFERS}. "quelle" muss genau der Seitenname aus "=====" sein.
@@ -374,8 +386,20 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
                 val n = o.optInt("link", 0)
                 o.put("url", linkUrls[n] ?: pageUrls[o.optString("quelle")] ?: "")
             }
+            // eBay/Amazon: Kaeuferschutz -> nie "pruefen" (die Trefferliste zeigt keine Bewertungen)
+            val src = o.optString("quelle"); val shp = o.optString("shop")
+            if (Offer.isMarket(src) || Offer.isMarket(shp)) {
+                o.put("vertrauen", "ok")
+                val h = o.optString("hinweis")
+                if (h.contains("Bewertung", true) || h.contains("unbekannt", true)) o.put("hinweis", "")
+            }
             Offer.from(o)
-        } }.sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
+        } }
+            // Doppelte (gleicher Shop, gleicher Gesamtpreis, z.B. AliExpress ueber Trovaprezzi und direkt):
+            // das direkte Angebot behalten
+            .sortedBy { if (it.source.equals(it.shop, true)) 0 else 1 }
+            .distinctBy { it.shop.lowercase().replace(Regex("[^a-z0-9]"), "") + "|" + Math.round(it.total * 100) }
+            .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
         val secs = ((System.currentTimeMillis() - start) / 1000).toInt()
         return SearchResult(json.optString("produkt").ifBlank { terms.main }, offers, json.optString("hinweis"),
             usage, secs, imagePrice, terms.termIt, terms.termDe, pages.map { Pair(it.name, it.full) })

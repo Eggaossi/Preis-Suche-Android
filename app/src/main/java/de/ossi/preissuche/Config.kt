@@ -82,6 +82,8 @@ object Config {
     const val ANSWER_START_CHARS = 200
     /** Bei Netzfehler so lange warten, dann einmal neu versuchen. */
     const val NET_RETRY_MS = 3000L
+    /** So viele der billigsten eBay-Angebote bekommen die Haendlerbewertung nachgeladen. */
+    const val RATING_PAGES = 3
 
     // ---------- Lieferland ----------
     /** Name fuer die Anfrage, Laendercode fuer die Websuche. */
@@ -99,7 +101,7 @@ object Config {
     /** So viel vom Anfang kurzer Seiten kommt ins Protokoll (um Robot-Pruefungen zu erkennen). */
     const val PAGE_SNIPPET_CHARS = 150
     /** Kurze Suchbegriffe aus getipptem Text (Haiku, sehr billig). */
-    const val TERMS_MAX_TOKENS = 200
+    const val TERMS_MAX_TOKENS = 300
 
     const val ZOOM_MIN = 70
     const val ZOOM_MAX = 200

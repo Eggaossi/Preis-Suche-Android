@@ -477,7 +477,7 @@ class MainActivity : BaseActivity() {
                     if (r.brand.isNotBlank() && r.model.isNotBlank()) bm else r.typeIt.ifBlank { name },
                     if (r.brand.isNotBlank() && r.model.isNotBlank()) bm else r.typeDe.ifBlank { name },
                     if (r.features.isNotBlank()) "Merkmale: ${r.features}" else "", r.kind)
-                else SearchTerms(name, extra = if (r.features.isNotBlank()) "Merkmale: ${r.features}" else "")
+                else SearchTerms(name, extra = if (r.features.isNotBlank()) "Merkmale: ${r.features}" else "", kind = r.kind)
                 clearImage()
                 runSearch(terms, r.imagePrice, "[Bild] $name", true)
             }, lp(0, WRAP, 1.3f).apply { leftMargin = dp(8) })
@@ -502,13 +502,15 @@ class MainActivity : BaseActivity() {
             setBusy(true, "MACHE SUCHBEGRIFFE ...", "ca. 2 s")
             pool.execute {
                 val (t, u) = PriceSearch.shortTerms(terms.main, key)
-                if (u.cost > 0) app.addCost(LogEntry(System.currentTimeMillis(), "[Begriffe] ${t.termDe} / ${t.termIt} · ${ShopLinks.kindName(t.kind)}",
+                if (u.cost > 0) app.addCost(LogEntry(System.currentTimeMillis(), "[Begriffe] ${t.termDe} / ${t.termIt} · ${ShopLinks.kindName(terms.kind.ifBlank { t.kind })}",
                     Config.MODELS[0].id, u.inTokens, u.outTokens, 0, u.cost, true))
                 handler.post {
                     searching = false
                     if (isDestroyed) return@post
                     updateBalance()
-                    runSearch(SearchTerms(t.main, t.termIt, t.termDe, terms.extra, t.kind), imagePrice, logQuery, fromImage)
+                                        // Art aus der Bilderkennung hat Vorrang (die hat das ganze Bild gesehen)
+                    runSearch(SearchTerms(t.main, t.termIt, t.termDe, terms.extra, terms.kind.ifBlank { t.kind }),
+                        imagePrice, logQuery, fromImage)
                 }
             }
             return
@@ -563,6 +565,29 @@ class MainActivity : BaseActivity() {
                 setBusy(false)
                 updateBalance()
                 showResult()
+                res?.let { loadRatings(app, it) }
+            }
+        }
+    }
+
+    /**
+     * Haendlerbewertung der billigsten eBay-Angebote von der Angebotsseite holen (stehen nicht in der Trefferliste).
+     * Laeuft nach der Anzeige im Hintergrund (Handy-WebView, kostet keine Tokens), dann wird die Liste aufgefrischt.
+     */
+    private fun loadRatings(app: Prefs, r: SearchResult) {
+        val cands = r.offers.filter { it.source.startsWith("ebay", true) && it.url.contains("/itm/") }
+            .sortedBy { it.total }.take(Config.RATING_PAGES)
+        if (cands.isEmpty()) return
+        val f = PageFetcher(this)
+        f.fetchAll(cands.mapIndexed { i, o -> ShopLinks.Link("eBay-Angebot ${i + 1}", o.url) }) { pages ->
+            if (isDestroyed) return@fetchAll
+            pages.forEachIndexed { i, p ->
+                val rt = Ratings.parse(p.text) ?: return@forEachIndexed
+                cands[i].rating = rt.text
+            }
+            if (cands.any { it.rating.isNotBlank() }) {
+                app.lastResult = r.toJson()
+                if (result === r && !searching) showResult()
             }
         }
     }
@@ -727,7 +752,8 @@ class MainActivity : BaseActivity() {
             else -> parts.add("${euro(o.price)} + ${euro(o.shipping ?: 0.0)} Versand")
         }
         if (o.delivery.isNotBlank()) parts.add(o.delivery)
-        if (o.seller.isNotBlank()) parts.add("Verkäufer " + o.seller)
+        if (o.rating.isNotBlank()) parts.add(o.rating)
+        else if (o.seller.isNotBlank()) parts.add("Verkäufer " + o.seller)
         if (o.condition.isNotBlank() && !o.condition.equals("neu", true)) parts.add(o.condition)
         return parts.joinToString(" · ")
     }
