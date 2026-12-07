@@ -82,7 +82,7 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
       Geizhals) stehen in der Nutzer-Nachricht, damit Claude sie mit web_fetch oeffnen darf (Regel: nur URLs aus
       Nutzer-Nachricht/Suchergebnissen). Claude liefert begriff_it/begriff_de.
   (3) Knopf SELBST SCHAUEN unter dem Ergebnis: dieselben Such-Links im Browser (kostenlos).
-  Suchmodell bleibt Haiku. NUR gebaut, NICHT am Handy getestet.
+  Suchmodell bleibt Haiku. = Version 1.0.6, NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).
