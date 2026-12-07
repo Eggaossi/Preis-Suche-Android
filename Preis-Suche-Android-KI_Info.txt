@@ -134,6 +134,21 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   nutzt dieselben Begriffe. (2) Prompt: je Seite die 3 BILLIGSTEN passenden (nicht erste/gesponserte). (3) Page.full =
   ab 3000 Zeichen (Config.PAGE_FULL_CHARS) -> Haken in der Quellen-Reihe; kuerzere Seiten: Protokoll zeigt
   "nur N Zeichen: <erste 150 Zeichen>". NUR gebaut, NICHT am Handy getestet.
+07.12.2026: 1.0.14 am Handy GETESTET: kurze Begriffe gehen ("Handschleifklotz / blocco levigatore manuale"), Seiten jetzt
+  voll (Trovaprezzi 5881, eBay je ~6300, Geizhals 5056 Zeichen), wolfcraft 4,99 € wieder Platz 1, 0,012 $ / 56 s.
+  ABER: Antwort bei max_tokens 12000 abgeschnitten (7 Angebote, eBay/Geizhals fehlten - standen hinten); vermutlich
+  schreibt Haiku wegen "vergleiche alle" einen Text vor dem JSON. Google Shopping = Robot-Sperre "traffico insolito"
+  (wird NICHT umgangen). Einmal "Kein Internet (Server nicht gefunden)" beim API-Aufruf (kurzer Netzaussetzer).
+07.12.2026 Version 1.0.15 (3 Aenderungen + 3 neue Seiten, Nutzer waehlte ManoMano.it, Leroy Merlin.it, AliExpress):
+  (1) Prompt: Vergleich nur im Kopf, sofort JSON; Angebote ABWECHSELND nach Seiten (erst je Seite das billigste ...),
+      damit beim Abschneiden nicht ganze Seiten fehlen; max. 20 Angebote (Config.EXTRACT_MAX_OFFERS); Protokoll
+      "Antwort beginnt: <200 Zeichen>" (Config.ANSWER_START_CHARS).
+  (2) Google Shopping raus aus der automatischen Suche (ShopLinks.forSearch auto=true), bleibt in SELBST SCHAUEN.
+  (3) Netzfehler (UnknownHost/Connect) beim API-Aufruf: nach 3 s einmal neu (Config.NET_RETRY_MS, Protokolleintrag).
+  Neue Seiten: ManoMano.it /ricerca/<begriff> (im Cloud-Browser Cloudflare-Pruefung - am Handy offen),
+  Leroy Merlin.it /search?q= (im Cloud-Browser Trefferliste mit Preisen GESEHEN), AliExpress it.aliexpress.com/w/
+  wholesale-<wort-wort>.html (nicht pruefbar). AliExpress: "lange Lieferung" im Hinweis. Seiten mit Robot-Sperre
+  nach dem Handy-Test wieder raus. NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

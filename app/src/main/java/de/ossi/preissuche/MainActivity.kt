@@ -572,7 +572,7 @@ class MainActivity : BaseActivity() {
         dialogBox("Selbst schauen") { d, box ->
             box.addView(label("Öffnet die Suche direkt im Shop:\n$tIt" + (if (tDe != tIt) "\n$tDe" else ""), 12f, pal.muted),
                 lp(MATCH, WRAP).apply { topMargin = dp(6) })
-            ShopLinks.forSearch(tIt, tDe).forEach { l ->
+            ShopLinks.forSearch(tIt, tDe, auto = false).forEach { l ->
                 box.addView(button(l.name) { d.dismiss(); openUrl(l.url) }, lp(MATCH, WRAP).apply { topMargin = dp(6) })
             }
         }

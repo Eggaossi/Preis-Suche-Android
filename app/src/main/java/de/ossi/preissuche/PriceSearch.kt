@@ -298,11 +298,14 @@ REGELN:
 - Erfinde NIE Preise oder Shops - nur was im Text steht. Lieber weniger Angebote als falsche.
 - "vertrauen": "ok" bei bekannten Shops/Marktplätzen oder Bewertungen; "pruefen" bei unbekannten Händlern.
 - Aus JEDER Seite höchstens 3 Angebote: die 3 BILLIGSTEN passenden (Gesamtpreis mit Versand) - nicht die ersten,
-  nicht die gesponserten. Vergleiche dazu alle passenden Angebote der Seite. Insgesamt höchstens 15 - damit alle Seiten
-  vorkommen (Trovaprezzi, Google Shopping, Amazon, eBay, Geizhals). "quelle" muss genau der Seitenname aus "=====" sein.
-- In "hinweis" kurz, welche Seiten nichts brauchbares hatten (z.B. Robot-Prüfung).
+  nicht die gesponserten. Vergleiche nur im Kopf, schreib KEINEN Vergleich und keine Überlegungen auf.
+  Insgesamt höchstens ${Config.EXTRACT_MAX_OFFERS}. "quelle" muss genau der Seitenname aus "=====" sein.
+- REIHENFOLGE in "angebote": abwechselnd nach Seiten - zuerst von JEDER Seite das billigste, dann von jeder Seite das
+  zweitbilligste, dann das drittbilligste. So kommt jede Seite vor.
+- AliExpress: lange Lieferzeit (über 1 Woche) in "hinweis" mit "lange Lieferung" vermerken.
+- In "hinweis" (oben) kurz, welche Seiten nichts brauchbares hatten (z.B. Robot-Prüfung).
 
-Antworte NUR mit diesem JSON:
+Antworte NUR mit diesem JSON, beginne sofort mit {:
 {"produkt":"genauer Produktname","hinweis":"","begriff_it":"","begriff_de":"",
  "angebote":[{"shop":"","quelle":"","preis":0,"versand":null,"lieferzeit":"","zustand":"neu","url":"","hinweis":"",
  "vertrauen":"ok","verkaeufer":"","aehnlich":false}]}
@@ -327,6 +330,7 @@ Antworte NUR mit diesem JSON:
         val text = textOf(resp)
         usage.note(String.format(java.util.Locale.GERMANY, "Auslesen: %s, %,d Tokens ein, %.3f \$",
             resp.optString("stop_reason"), usage.inTokens, usage.cost))
+        usage.note("Antwort beginnt: \"" + text.replace(Regex("\\s+"), " ").take(Config.ANSWER_START_CHARS) + "\"")
         val json = extractJson(text) ?: repairJson(text)?.also {
             usage.note("Antwort war abgeschnitten (${resp.optString("stop_reason")}) - vollstaendige Angebote gerettet")
         } ?: run {
@@ -494,7 +498,24 @@ Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
         return sb.toString()
     }
 
+    /** Bei Netzfehler (Server nicht gefunden / keine Verbindung) einmal nach kurzer Pause neu versuchen. */
     private fun post(body: JSONObject, key: String, usage: Usage): JSONObject {
+        return try {
+            postOnce(body, key, usage)
+        } catch (e: NetRetry) {
+            usage.note("Netzfehler (${e.message}) - neuer Versuch in ${Config.NET_RETRY_MS / 1000} s")
+            Thread.sleep(Config.NET_RETRY_MS)
+            try {
+                postOnce(body, key, usage)
+            } catch (e2: NetRetry) {
+                throw SearchException("Kein Internet (Server nicht gefunden).", usage)
+            }
+        }
+    }
+
+    private class NetRetry(msg: String) : Exception(msg)
+
+    private fun postOnce(body: JSONObject, key: String, usage: Usage): JSONObject {
         val con = try {
             (URL(Config.API_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -523,7 +544,9 @@ Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
         } catch (e: SearchException) {
             throw e
         } catch (e: UnknownHostException) {
-            throw SearchException("Kein Internet (Server nicht gefunden).", usage)
+            throw NetRetry("Server nicht gefunden")
+        } catch (e: java.net.ConnectException) {
+            throw NetRetry("keine Verbindung")
         } catch (e: SocketTimeoutException) {
             throw SearchException("Zeitüberschreitung - Claude hat zu lange gebraucht. Bitte nochmal.", usage)
         } catch (e: Exception) {

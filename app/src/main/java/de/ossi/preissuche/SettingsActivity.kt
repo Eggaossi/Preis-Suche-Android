@@ -131,7 +131,7 @@ class SettingsActivity : BaseActivity() {
         box.addView(optionRow("Suchart",
             small("Handy (neu)", prefs.searchMode == 0) { save(); prefs.searchMode = 0; recreate() },
             small("KI-Websuche", prefs.searchMode == 1) { save(); prefs.searchMode = 1; recreate() }))
-        box.addView(label("Handy: die App lädt Trovaprezzi, Google Shopping, Amazon, eBay und Geizhals selbst (wie dein Browser, " +
+        box.addView(label("Handy: die App lädt Trovaprezzi, Amazon, eBay, Geizhals, ManoMano, Leroy Merlin und AliExpress selbst (wie dein Browser, " +
             "Preise und Versand für Italien), Claude liest nur die Preise heraus - ca. 1-2 Cent. " +
             "KI-Websuche: Claude sucht selbst im Netz (Shops blockieren das oft) - ca. 7-16 Cent.", 11f, pal.muted),
             lp(MATCH, WRAP).apply { topMargin = dp(3) })
@@ -211,7 +211,7 @@ class SettingsActivity : BaseActivity() {
         box.addView(label("Preis-Suche fragt Claude (Anthropic) mit Websuche nach den günstigsten Angeboten: " +
             "Preisvergleiche wie Trovaprezzi, Idealo und Geizhals sowie Amazon.it/.de/.at und eBay.it/.de.\n" +
             "• Foto machen oder Bild/Screenshot wählen: Sonnet erkennt das Produkt (ca. 1 Cent) und fragt \"Ist das richtig?\". Erst nach deinem OK sucht das gewählte Modell. Ohne Marke werden ähnliche Produkte gezeigt (ÄHNLICH).\n" +
-            "• SELBST SCHAUEN öffnet Trovaprezzi, Google Shopping, Amazon.it/.de, eBay.it/.de und Geizhals mit dem passenden Suchbegriff (kostenlos).\n" +
+            "• SELBST SCHAUEN öffnet Trovaprezzi, Google Shopping, Amazon.it/.de, eBay.it/.de, Geizhals, ManoMano, Leroy Merlin und AliExpress mit dem passenden Suchbegriff (kostenlos).\n" +
             "• Claude öffnet die Shopseiten und liest Preis und Versand nach Italien ab. Angebote mit unbekanntem Versand stehen unten.\n" +
             "• Fake-Shop-Schutz: verdächtige Shops lässt Claude weg, unbekannte Shops sind mit SHOP PRÜFEN markiert.\n" +
             "• Sortiert nach Gesamtpreis inklusive Versand ins Lieferland.\n" +

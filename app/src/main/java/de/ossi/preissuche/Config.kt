@@ -76,6 +76,12 @@ object Config {
     const val PAGE_MAX_LINKS = 60
     /** Auslesen der Seiten: Antwort darf lang sein (bis 12 Angebote). */
     const val EXTRACT_MAX_TOKENS = 12000
+    /** Hoechstens so viele Angebote insgesamt (je Seite 3, abwechselnd nach Seiten). */
+    const val EXTRACT_MAX_OFFERS = 20
+    /** So viel vom Anfang der Antwort kommt ins Protokoll (sieht man, ob Claude vor der Liste schwafelt). */
+    const val ANSWER_START_CHARS = 200
+    /** Bei Netzfehler so lange warten, dann einmal neu versuchen. */
+    const val NET_RETRY_MS = 3000L
 
     // ---------- Lieferland ----------
     /** Name fuer die Anfrage, Laendercode fuer die Websuche. */
