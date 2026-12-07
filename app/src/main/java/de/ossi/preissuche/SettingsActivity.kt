@@ -187,9 +187,11 @@ class SettingsActivity : BaseActivity() {
         // --- Ueber die App ---
         section(box, "Über die App")
         box.addView(label("Preis-Suche fragt Claude (Anthropic) mit Websuche nach den günstigsten Angeboten: " +
-            "Preisvergleiche wie Trovaprezzi, Idealo und Geizhals sowie Shops wie Amazon.it.\n" +
+            "Preisvergleiche wie Trovaprezzi, Idealo und Geizhals sowie Amazon.it/.de/.at und eBay.it/.de.\n" +
+            "• Screenshot oder Foto: Claude erkennt das Produkt auf dem Bild (kostet etwas mehr).\n" +
+            "• Fake-Shop-Schutz: verdächtige Shops lässt Claude weg, unbekannte Shops sind mit SHOP PRÜFEN markiert.\n" +
             "• Sortiert nach Gesamtpreis inklusive Versand ins Lieferland.\n" +
-            "• Aus jeder App: Teilen > Preis-Suche.\n" +
+            "• Aus jeder App: Teilen > Preis-Suche (Text, Link oder Bild).\n" +
             "• Antippen öffnet den Shop, lange drücken kopiert den Link.\n" +
             "• Preise ohne Gewähr: Claude liest sie aus den Suchergebnissen, vor dem Kauf im Shop prüfen.",
             12f, pal.fg), lp(MATCH, WRAP).apply { topMargin = dp(4) })

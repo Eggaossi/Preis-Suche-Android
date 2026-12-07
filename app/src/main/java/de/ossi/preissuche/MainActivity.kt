@@ -2,6 +2,8 @@ package de.ossi.preissuche
 
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -10,16 +12,19 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.util.Base64
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -40,6 +45,11 @@ class MainActivity : BaseActivity() {
     private lateinit var results: LinearLayout
     private lateinit var searchBtn: TextView
     private lateinit var chipRow: LinearLayout
+    private lateinit var imageRow: LinearLayout
+
+    /** Screenshot/Foto fuer die naechste Suche (JPEG Base64) und Vorschau. */
+    private var pendingImage: String? = null
+    private var pendingThumb: Bitmap? = null
 
     private val loc = Locale.GERMANY
     private fun euro(v: Double) = String.format(loc, "%.2f €", v)
@@ -125,6 +135,9 @@ class MainActivity : BaseActivity() {
         chipRow = hRow()
         box.addView(chipRow, lp(MATCH, WRAP).apply { topMargin = dp(10) })
         buildChips()
+        imageRow = hRow()
+        box.addView(imageRow, lp(MATCH, WRAP).apply { topMargin = dp(8) })
+        buildImageRow()
 
         // Status + Fortschritt
         val iRow = hRow()
@@ -212,14 +225,106 @@ class MainActivity : BaseActivity() {
 
     private fun handleShare(i: Intent?) {
         if (i == null || i.action != Intent.ACTION_SEND) return
+        // Nur einmal verarbeiten (nicht nach Drehen nochmal)
+        i.action = Intent.ACTION_MAIN
         val text = i.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
         val subject = i.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
         val all = listOf(subject, text).filter { it.isNotBlank() }.distinct().joinToString("\n")
+        val isImage = i.type?.startsWith("image/") == true
+        if (isImage) {
+            val uri: Uri? = streamUri(i)
+            if (uri == null || !takeImage(uri)) return
+            field.setText(all)
+            startSearch()
+            return
+        }
         if (all.isBlank()) return
-        // Nur einmal verarbeiten (nicht nach Drehen nochmal)
-        i.action = Intent.ACTION_MAIN
         field.setText(all)
         startSearch()
+    }
+
+    // ---------- Bild (Screenshot / Foto) ----------
+
+    @Suppress("DEPRECATION")
+    private fun streamUri(i: Intent): Uri? =
+        if (android.os.Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+
+    private fun buildImageRow() {
+        if (!::imageRow.isInitialized) return
+        imageRow.removeAllViews()
+        val thumb = pendingThumb
+        if (pendingImage == null || thumb == null) {
+            imageRow.addView(chip("+ Screenshot / Foto", false) { pickImage() })
+            return
+        }
+        imageRow.addView(ImageView(this).apply {
+            setImageBitmap(thumb)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(pal.card, pal.acc, 6f)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }, lp(dp(44), dp(44)))
+        imageRow.addView(label("Bild wird mitgeschickt - Claude erkennt das Produkt. Text dazu ist freiwillig.",
+            11.5f, pal.fg), lp(0, WRAP, 1f).apply { leftMargin = dp(10) })
+        imageRow.addView(chip("Entfernen", false) { clearImage() }, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
+    }
+
+    private fun pickImage() {
+        val i = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent.createChooser(i, "Bild wählen"), REQ_IMAGE)
+        } catch (_: Exception) {
+            toast("Keine App zum Bild-Auswählen gefunden")
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_IMAGE && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            if (takeImage(uri)) toast("Bild übernommen - jetzt SUCHEN")
+        }
+    }
+
+    private fun clearImage() {
+        pendingImage = null
+        pendingThumb = null
+        buildImageRow()
+    }
+
+    /** Bild laden, auf hoechstens IMAGE_MAX_PX verkleinern, als JPEG merken. */
+    private fun takeImage(uri: Uri): Boolean {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= IMAGE_MAX_PX) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val raw = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+                ?: throw IllegalStateException("kein Bild")
+            val big = maxOf(raw.width, raw.height)
+            val bmp = if (big > IMAGE_MAX_PX) {
+                val f = IMAGE_MAX_PX.toFloat() / big
+                Bitmap.createScaledBitmap(raw, (raw.width * f).toInt(), (raw.height * f).toInt(), true)
+            } else raw
+            val out = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            pendingImage = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            val tf = 160f / maxOf(bmp.width, bmp.height)
+            pendingThumb = Bitmap.createScaledBitmap(bmp, maxOf(1, (bmp.width * tf).toInt()),
+                maxOf(1, (bmp.height * tf).toInt()), true)
+            buildImageRow()
+            true
+        } catch (e: Exception) {
+            toast("Bild lässt sich nicht lesen")
+            false
+        }
     }
 
     // ---------- Suche ----------
@@ -227,8 +332,9 @@ class MainActivity : BaseActivity() {
     private fun startSearch() {
         if (searching) return
         val q = field.text.toString().trim()
-        if (q.isBlank()) {
-            toast("Bitte ein Produkt eingeben")
+        val img = pendingImage
+        if (q.isBlank() && img == null) {
+            toast("Bitte ein Produkt eingeben oder ein Bild wählen")
             return
         }
         val key = prefs.apiKey
@@ -253,11 +359,12 @@ class MainActivity : BaseActivity() {
         setBusy(true)
         val app = Prefs(applicationContext)
         val modelLabel = opt.model.id
+        val logQuery = if (img != null) "[Bild] $q".trim() else q
         pool.execute {
             var res: SearchResult? = null
             var err: String? = null
             val usage: Usage = try {
-                val r = PriceSearch.run(q, opt)
+                val r = PriceSearch.run(q, img, opt)
                 res = r
                 r.usage
             } catch (e: SearchException) {
@@ -268,13 +375,16 @@ class MainActivity : BaseActivity() {
                 Usage()
             }
             // Kosten immer zaehlen, auch bei Fehler (Claude hat dann trotzdem gearbeitet)
-            app.addCost(LogEntry(System.currentTimeMillis(), q, modelLabel, usage.inTokens, usage.outTokens,
+            app.addCost(LogEntry(System.currentTimeMillis(), logQuery, modelLabel, usage.inTokens, usage.outTokens,
                 usage.webSearches, usage.cost, res != null))
             res?.let { app.lastResult = it.toJson() }
             handler.post {
                 searching = false
                 if (isDestroyed) return@post
-                if (res != null) result = res
+                if (res != null) {
+                    result = res
+                    if (img != null && pendingImage == img) clearImage()
+                }
                 error = err
                 setBusy(false)
                 updateBalance()
@@ -327,11 +437,14 @@ class MainActivity : BaseActivity() {
             results.addView(label("Keine passenden Angebote gefunden. Versuch es genauer (Marke + Modell).",
                 14f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(10) })
         } else {
-            results.addView(bestCard(r.offers.first()), lp(MATCH, WRAP).apply { topMargin = dp(12) })
-            if (r.offers.size > 1) {
+            // Bester Preis = guenstigstes Angebot, das nicht als "Shop pruefen" markiert ist
+            val bestOffer = r.offers.firstOrNull { !it.doubtful } ?: r.offers.first()
+            results.addView(bestCard(bestOffer), lp(MATCH, WRAP).apply { topMargin = dp(12) })
+            val rest = r.offers.filter { it !== bestOffer }
+            if (rest.isNotEmpty()) {
                 results.addView(caption("WEITERE ANGEBOTE"))
-                val best = r.offers.first().total
-                r.offers.drop(1).forEach { o ->
+                val best = bestOffer.total
+                rest.forEach { o ->
                     results.addView(offerRow(o, o.total - best), lp(MATCH, WRAP).apply { topMargin = dp(8) })
                 }
             }
@@ -349,6 +462,7 @@ class MainActivity : BaseActivity() {
             else -> parts.add("${euro(o.price)} + ${euro(o.shipping ?: 0.0)} Versand")
         }
         if (o.delivery.isNotBlank()) parts.add(o.delivery)
+        if (o.seller.isNotBlank()) parts.add("Verkäufer " + o.seller)
         if (o.condition.isNotBlank() && !o.condition.equals("neu", true)) parts.add(o.condition)
         return parts.joinToString(" · ")
     }
@@ -378,6 +492,7 @@ class MainActivity : BaseActivity() {
         val row = hRow()
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         left.addView(label(shopName(o), 17f, pal.fg, true))
+        if (o.doubtful) left.addView(checkTag(), lp(WRAP, WRAP).apply { topMargin = dp(3) })
         left.addView(label(meta(o), 11.5f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(3) })
         if (o.note.isNotBlank()) left.addView(label(o.note, 11f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(2) })
         row.addView(left, lp(0, WRAP, 1f))
@@ -401,16 +516,25 @@ class MainActivity : BaseActivity() {
         }
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         left.addView(label(shopName(o), 14f, pal.fg, true))
+        if (o.doubtful) left.addView(checkTag(), lp(WRAP, WRAP).apply { topMargin = dp(2) })
         left.addView(label(meta(o), 10.5f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(2) })
         if (o.note.isNotBlank()) left.addView(label(o.note, 10.5f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(2) })
         row.addView(left, lp(0, WRAP, 1f))
         val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         right.addView(priceText(o.total, 15f, pal.fg).apply { gravity = Gravity.END })
         if (diff > 0.004) right.addView(label("+" + euro(diff), 10.5f, pal.warn).apply { gravity = Gravity.END })
+        else if (diff < -0.004) right.addView(label("-" + euro(-diff), 10.5f, pal.muted).apply { gravity = Gravity.END })
         row.addView(right, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
         row.addView(iconButton("\u2197\uFE0E") { open(o) }.apply { textSize = 15f * zoom },
             lp(dp(34), dp(34)).apply { leftMargin = dp(10) })
         return row
+    }
+
+    /** Oranges Schild "Shop prüfen" (unbekannter Shop). */
+    private fun checkTag(): TextView = label("SHOP PRÜFEN", 9.5f, pal.warn, true).apply {
+        letterSpacing = 0.1f
+        setPadding(dp(6), dp(1), dp(6), dp(1))
+        background = rounded(alpha(pal.warn, 0x26), alpha(pal.warn, 0xC0), 6f)
     }
 
     private fun open(o: Offer) {
@@ -424,5 +548,11 @@ class MainActivity : BaseActivity() {
         } catch (e: Exception) {
             toast("Link lässt sich nicht öffnen")
         }
+    }
+
+    companion object {
+        private const val REQ_IMAGE = 7
+        /** Laengste Seite fuer Bilder an Claude (mehr bringt nichts, kostet nur Tokens). */
+        private const val IMAGE_MAX_PX = 1568
     }
 }

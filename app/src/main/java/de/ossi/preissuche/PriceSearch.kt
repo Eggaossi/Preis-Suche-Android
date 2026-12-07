@@ -18,12 +18,17 @@ class Offer(
     val condition: String,
     val url: String,
     val note: String,
+    /** "ok" oder "pruefen" (unbekannter Shop, keine Bewertungen/Guetesiegel) */
+    val trust: String = "ok",
+    /** bei eBay & Co: "gewerblich" oder "privat", sonst leer */
+    val seller: String = "",
 ) {
     val total: Double get() = price + (shipping ?: 0.0)
+    val doubtful: Boolean get() = trust.equals("pruefen", true) || trust.equals("prüfen", true)
 
     fun toJson(): JSONObject = JSONObject().put("shop", shop).put("quelle", source).put("preis", price)
         .put("versand", shipping ?: JSONObject.NULL).put("lieferzeit", delivery).put("zustand", condition)
-        .put("url", url).put("hinweis", note)
+        .put("url", url).put("hinweis", note).put("vertrauen", trust).put("verkaeufer", seller)
 
     companion object {
         fun from(o: JSONObject): Offer? {
@@ -38,6 +43,8 @@ class Offer(
                 condition = o.optString("zustand"),
                 url = o.optString("url"),
                 note = o.optString("hinweis"),
+                trust = o.optString("vertrauen").ifBlank { "ok" },
+                seller = o.optString("verkaeufer"),
             )
         }
 
@@ -101,10 +108,15 @@ class SearchOptions(
 /** Preissuche ueber die Claude API mit Websuche. Claude antwortet am Ende mit JSON. */
 object PriceSearch {
 
-    fun run(query: String, opt: SearchOptions): SearchResult {
+    /** imageJpegB64: Screenshot/Foto als JPEG in Base64 (oder null). */
+    fun run(query: String, imageJpegB64: String?, opt: SearchOptions): SearchResult {
         val start = System.currentTimeMillis()
         val usage = Usage()
-        val messages = JSONArray().put(JSONObject().put("role", "user").put("content", userPrompt(query, opt)))
+        val content: Any = if (imageJpegB64 == null) userPrompt(query, opt) else JSONArray()
+            .put(JSONObject().put("type", "image").put("source", JSONObject().put("type", "base64")
+                .put("media_type", "image/jpeg").put("data", imageJpegB64)))
+            .put(JSONObject().put("type", "text").put("text", imagePrompt(query, opt)))
+        val messages = JSONArray().put(JSONObject().put("role", "user").put("content", content))
         var last: JSONObject? = null
         for (round in 1..Config.MAX_ROUNDS) {
             val body = JSONObject()
@@ -154,7 +166,8 @@ object PriceSearch {
         return """
 Du bist ein Preisvergleichs-Assistent für einen Käufer in $land.
 Suche mit der Websuche aktuelle Angebote für das genannte Produkt. Nutze Preisvergleichsseiten
-(z.B. trovaprezzi.it, idealo.it, idealo.de, geizhals.at, geizhals.de, google shopping) und große Shops (z.B. amazon.it).
+(z.B. trovaprezzi.it, idealo.it, idealo.de, geizhals.at, geizhals.de, google shopping) und große Shops.
+Prüfe immer auch amazon.it, amazon.de, amazon.at, ebay.it und ebay.de - Amazon.de ist mit Versand oft billiger als Amazon.it.
 
 Regeln:
 - Genau dasselbe Produkt bzw. Modell. Kein Zubehör, keine anderen Sets/Varianten. Weicht ein Angebot ab (z.B. ohne Akku), schreibe das in "hinweis".
@@ -163,15 +176,27 @@ Regeln:
 - Preise in Euro inklusive MwSt. Versandkosten nach $land, wenn bekannt, sonst null.
 - Erfinde NIE Preise, Shops oder Links. Nimm nur, was in den Suchergebnissen steht. Lieber weniger Angebote als falsche.
 - "url": die Seite des Angebots oder der Vergleichsseite aus den Suchergebnissen.
-- Höchstens 12 Angebote, je Shop nur das günstigste.
+- Bei eBay nur "Sofort-Kaufen", keine laufenden Auktionen. Gib bei eBay "verkaeufer" an: "gewerblich" oder "privat".
+- FAKE-SHOP-SCHUTZ: Lass Shops weg, die verdächtig sind (Preis weit unter allen anderen, kein Impressum,
+  ganz neue Domain, Warnungen im Netz, z.B. Watchlist Internet oder Verbraucherzentrale).
+  "vertrauen": "ok" bei bekannten Shops/Marktplätzen oder Shops mit Gütesiegel (Trusted Shops, Trustpilot,
+  eKomi, idealo-Bewertungen); "pruefen" bei unbekannten Shops ohne solche Hinweise. Grund kurz in "hinweis".
+- Höchstens 12 Angebote, je Shop nur das günstigste (amazon.it und amazon.de zählen als verschiedene Shops).
 - Mach nicht mehr Websuchen als nötig.
 
 Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
 {"produkt":"genauer Produktname","hinweis":"kurzer Hinweis auf Deutsch oder leer",
  "angebote":[{"shop":"Shopname","quelle":"z.B. Idealo, Trovaprezzi, Geizhals oder Shop direkt",
- "preis":89.90,"versand":0,"lieferzeit":"2-3 Tage","zustand":"neu","url":"https://...","hinweis":""}]}
+ "preis":89.90,"versand":0,"lieferzeit":"2-3 Tage","zustand":"neu","url":"https://...","hinweis":"",
+ "vertrauen":"ok","verkaeufer":""}]}
 """.trim()
     }
+
+    private fun imagePrompt(query: String, opt: SearchOptions): String =
+        "Auf diesem Bild (Screenshot oder Foto) ist ein Produkt zu sehen. Erkenne Marke und genaues Modell " +
+            "(Text auf dem Bild, Verpackung, Typenschild) und suche dann die günstigsten Angebote mit Lieferung nach " +
+            "${opt.countryName}." + (if (query.isNotBlank()) "\nZusatz von mir: $query" else "") +
+            "\nWenn du das Produkt nicht sicher erkennst, schreibe das in \"hinweis\" und suche nach der besten Vermutung."
 
     private fun userPrompt(query: String, opt: SearchOptions): String =
         if (query.contains("http://") || query.contains("https://"))

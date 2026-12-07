@@ -28,7 +28,7 @@ Signatur app/preissuche.jks (nie austauschen). Feste Werte in Config.kt.
 - API-Schluessel nur in der App (AES-GCM, Android-Keystore). NIE ins Repo, nie in Doku/Chat.
   Schluessel heisst in der Console "Preis-Suche" (Ablauf: nie). Console: Guthaben 20 $ gekauft 07.12.2026,
   automatisches Aufladen AUS.
-- Teilen: Intent SEND text/plain -> Suchfeld fuellen und gleich suchen (launchMode singleTop).
+- Teilen: Intent SEND text/plain und image/* -> Suchfeld/Bild fuellen und gleich suchen (launchMode singleTop).
 
 ── Aussehen ─────────────────────────────────────────────────────
 Design "Blueprint Türkis" (Mockup vom Nutzer abgenommen 07.12.2026, Vorbild Pinterest "Project Aethereal"):
@@ -41,8 +41,16 @@ Icon: icon/mach_icon.py (Preisschild mit €, Lupe, Petrol/Tuerkis) - Entwurf 1,
 ── Stand ────────────────────────────────────────────────────────
 07.12.2026: Repo vom Nutzer angelegt, Build 1 (erste Fassung). NUR gebaut, NICHT am Handy getestet,
 keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
+07.12.2026: Build 1 am Handy installiert, Schluessel-Test OK (Haiku 5.5), Design wie Mockup GETESTET.
+07.12.2026 Build 2 (3 Wuensche Nutzer): (1) Screenshot/Foto: Bild teilen oder "+ Screenshot / Foto" ->
+  JPEG max. 1568 px an Claude, Claude erkennt das Produkt (Log-Eintrag "[Bild] ..."); (2) Suche immer auch
+  amazon.it/.de/.at und ebay.it/.de (eBay nur Sofort-Kaufen, Feld "verkaeufer" gewerblich/privat);
+  (3) Fake-Shop-Schutz: verdaechtige Shops weglassen, Feld "vertrauen" ok/pruefen -> Schild SHOP PRÜFEN,
+  BESTER GESAMTPREIS = guenstigstes Angebot ohne "pruefen". Keine Garantie (Claude prueft nur, was im Netz steht).
+  Build 2 NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).
-- Teilen aus Amazon/Browser.
+- Teilen aus Amazon/Browser, Screenshot teilen, Bild waehlen.
+- Kommen eBay/Amazon.de-Angebote und SHOP PRÜFEN sinnvoll?
 
