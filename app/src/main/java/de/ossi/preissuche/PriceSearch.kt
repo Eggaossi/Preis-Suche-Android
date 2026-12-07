@@ -87,10 +87,13 @@ class SearchResult(
     /** Beste Suchbegriffe (fuer "Selbst schauen") */
     val termIt: String = "",
     val termDe: String = "",
+    /** Status je geladener Seite (Suchart Handy): Name -> geladen ja/nein */
+    val sources: List<Pair<String, Boolean>> = emptyList(),
 ) {
     fun toJson(): String = JSONObject().put("produkt", product).put("hinweis", hint)
         .put("preis_bild", imagePrice ?: JSONObject.NULL)
         .put("begriff_it", termIt).put("begriff_de", termDe)
+        .put("quellen", JSONArray().apply { sources.forEach { put(JSONObject().put("n", it.first).put("ok", it.second)) } })
         .put("angebote", JSONArray().apply { offers.forEach { put(it.toJson()) } })
         .put("in", usage.inTokens).put("out", usage.outTokens).put("ws", usage.webSearches).put("c", usage.cost)
         .put("s", seconds).toString()
@@ -101,7 +104,10 @@ class SearchResult(
             val a = o.optJSONArray("angebote") ?: JSONArray()
             SearchResult(o.optString("produkt"), (0 until a.length()).mapNotNull { Offer.from(a.getJSONObject(it)) },
                 o.optString("hinweis"), Usage(o.optLong("in"), o.optLong("out"), o.optInt("ws"), o.optDouble("c", 0.0)),
-                o.optInt("s"), Offer.num(o.opt("preis_bild")), o.optString("begriff_it"), o.optString("begriff_de"))
+                o.optInt("s"), Offer.num(o.opt("preis_bild")), o.optString("begriff_it"), o.optString("begriff_de"),
+                o.optJSONArray("quellen")?.let { q ->
+                    (0 until q.length()).mapNotNull { q.optJSONObject(it) }.map { Pair(it.optString("n"), it.optBoolean("ok")) }
+                } ?: emptyList())
         } catch (_: Exception) {
             null
         }
@@ -254,7 +260,8 @@ REGELN:
 - "quelle": Name der Seite (z.B. Trovaprezzi, eBay.it); "shop": Händler, wenn genannt, sonst die Seite.
 - Erfinde NIE Preise oder Shops - nur was im Text steht. Lieber weniger Angebote als falsche.
 - "vertrauen": "ok" bei bekannten Shops/Marktplätzen oder Bewertungen; "pruefen" bei unbekannten Händlern.
-- Höchstens 12 Angebote, die günstigsten zuerst, je Shop/Händler nur das günstigste.
+- Aus JEDER Seite höchstens 3 Angebote (die günstigsten passenden), insgesamt höchstens 15 - damit alle Seiten
+  vorkommen (Trovaprezzi, Idealo, Amazon, eBay, Geizhals). "quelle" muss genau der Seitenname aus "=====" sein.
 - In "hinweis" kurz, welche Seiten nichts brauchbares hatten (z.B. Robot-Prüfung).
 
 Antworte NUR mit diesem JSON:
@@ -293,7 +300,7 @@ Antworte NUR mit diesem JSON:
             .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
         val secs = ((System.currentTimeMillis() - start) / 1000).toInt()
         return SearchResult(json.optString("produkt").ifBlank { terms.main }, offers, json.optString("hinweis"),
-            usage, secs, imagePrice, terms.termIt, terms.termDe)
+            usage, secs, imagePrice, terms.termIt, terms.termDe, pages.map { Pair(it.name, it.ok) })
     }
 
     private fun search(terms: SearchTerms, opt: SearchOptions, newTools: Boolean, usage: Usage): JSONObject {

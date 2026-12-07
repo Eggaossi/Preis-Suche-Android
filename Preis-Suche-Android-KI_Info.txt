@@ -102,6 +102,14 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
 07.12.2026: 1.0.8 am Handy GETESTET: Seiten am Handy geladen (54.581 Tokens ein = Seiten da), aber Antwort genau
   4.000 Tokens = bei max_tokens abgeschnitten -> keine Liste (Kosten nur 0,007 $). Fix: EXTRACT_MAX_TOKENS 10000,
   kurze URLs/Hinweise im Prompt, repairJson rettet alle vollstaendigen Angebote aus abgeschnittener Antwort.
+07.12.2026: 1.0.9 am Handy GETESTET: erste brauchbare Liste! "Schleifklotz" -> Amazon.it wolfcraft 4,99 € Versand
+  gratis (= Kaufpreis des Nutzers), 12 Angebote fuer 0,010 $ / 44 s. Aber nur Amazon.it/.de im Ergebnis, Ausgabe
+  9.980 Tokens (fast Grenze).
+07.12.2026 naechster Build (Nutzer: "bessere Einteilung und bau", ohne Mockup): Ergebnis mit Produkt-Karte,
+  Zeile geladener Seiten (Haken/Kreuz je Quelle, SearchResult.sources), Reiter "Alle | je Quelle (Anzahl)",
+  Hinweis von Claude zugeklappt; Prompt: je Seite max. 3 Angebote, insgesamt max. 15, quelle = Seitenname;
+  EXTRACT_MAX_TOKENS 12000; Einstellungen: Knopf "Protokoll kopieren" (alle Eintraege mit Details).
+  NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

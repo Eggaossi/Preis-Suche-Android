@@ -487,6 +487,8 @@ class MainActivity : BaseActivity() {
     /** Schritt 2: die eigentliche Preissuche. Vorgabe: Handy laedt die Shop-Seiten, Claude (Haiku) liest die Preise. */
     private fun runSearch(terms: SearchTerms, imagePrice: Double?, logQuery: String, fromImage: Boolean) {
         prefs.lastQuery = terms.main
+        sourceFilter = null
+        hintOpen = false
         val key = prefs.apiKey
         val c = Config.COUNTRIES[prefs.country]
         val opt = SearchOptions(key, Config.MODELS[prefs.model], c.first, c.second, prefs.maxSearches,
@@ -587,6 +589,10 @@ class MainActivity : BaseActivity() {
 
     // ---------- Ergebnis ----------
 
+    /** Gewaehlter Reiter im Ergebnis: null = Alle, sonst Name der Quelle. */
+    private var sourceFilter: String? = null
+    private var hintOpen = false
+
     private fun showResult() {
         if (searching) return
         results.removeAllViews()
@@ -603,42 +609,92 @@ class MainActivity : BaseActivity() {
         }
         val shops = r.offers.map { it.shop.lowercase(loc) }.distinct().size
         infoLeft.text = "${r.offers.size} ANGEBOTE · $shops SHOPS"
-        infoRight.text = "FERTIG · ${r.seconds} s · ${dollar3(r.usage.cost)}"
+        infoRight.text = "${r.seconds} s · ${dollar3(r.usage.cost)}"
+
+        // Produkt als kleine Karte
         if (r.product.isNotBlank()) {
-            results.addView(label(r.product, 13f, pal.fg, true), lp(MATCH, WRAP).apply { topMargin = dp(12) })
+            val pc = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                background = rounded(alpha(pal.card, 0xB0), alpha(pal.acc, 0x40), 10f)
+            }
+            pc.addView(label("GESUCHT", 9.5f, pal.muted).apply { letterSpacing = 0.2f })
+            pc.addView(label(r.product, 13f, pal.fg, true).apply { maxLines = 3 })
+            r.imagePrice?.let {
+                pc.addView(label("Preis auf deinem Bild: ${euro(it)} (nur zum Vergleich)", 11f, pal.muted))
+            }
+            results.addView(pc, lp(MATCH, WRAP).apply { topMargin = dp(12) })
         }
-        r.imagePrice?.let {
-            results.addView(label("Preis auf deinem Bild: ${euro(it)} (nicht bestätigt, nur zum Vergleich)",
-                12f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(6) })
+
+        // Welche Seiten geladen wurden
+        if (r.sources.isNotEmpty()) {
+            val sRow = hRow()
+            r.sources.forEach { (name, ok) ->
+                sRow.addView(label((if (ok) "\u2713 " else "\u2715 ") + name, 10.5f, if (ok) pal.acc else alpha(pal.muted, 0x90))
+                    .apply {
+                        setPadding(dp(8), dp(3), dp(8), dp(3))
+                        background = rounded(alpha(if (ok) pal.acc else pal.muted, 0x18),
+                            alpha(if (ok) pal.acc else pal.muted, 0x60), 10f)
+                    }, lp(WRAP, WRAP).apply { rightMargin = dp(6) })
+            }
+            results.addView(hScroll(sRow), lp(MATCH, WRAP).apply { topMargin = dp(8) })
         }
+
         if (r.offers.isEmpty()) {
-            results.addView(label("Keine passenden Angebote gefunden. Versuch es genauer (Marke + Modell).",
-                14f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(10) })
+            results.addView(label("Keine passenden Angebote gefunden. Versuch es genauer (Marke + Modell) " +
+                "oder schau selbst nach.", 14f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(10) })
         } else {
-            // Bester Preis = guenstigstes Angebot, das nicht als "Shop pruefen" markiert ist
-            // Bester Preis = guenstigstes Angebot mit bekanntem Versand, das nicht "Shop pruefen" ist
-            val bestOffer = r.offers.firstOrNull { !it.doubtful && it.shipping != null && !it.similar }
-                ?: r.offers.firstOrNull { !it.doubtful && it.shipping != null }
-                ?: r.offers.firstOrNull { !it.doubtful } ?: r.offers.first()
+            // Reiter: Alle | je Quelle (mit Anzahl)
+            val groups = r.offers.groupBy { it.source.ifBlank { it.shop } }
+            if (sourceFilter?.let { !groups.containsKey(it) } == true) sourceFilter = null
+            if (groups.size > 1) {
+                val tabs = hRow()
+                tabs.addView(chip("Alle ${r.offers.size}", sourceFilter == null) { sourceFilter = null; showResult() })
+                groups.entries.sortedBy { it.value.minOf { o -> o.total } }.forEach { (src, list) ->
+                    tabs.addView(chip("$src ${list.size}", sourceFilter == src) { sourceFilter = src; showResult() },
+                        lp(WRAP, WRAP).apply { leftMargin = dp(6) })
+                }
+                results.addView(hScroll(tabs), lp(MATCH, WRAP).apply { topMargin = dp(10) })
+            }
+            val sf = sourceFilter
+            val shown = if (sf == null) r.offers else groups[sf].orEmpty().ifEmpty { r.offers }
+            // Bester Preis = guenstigstes genau passendes Angebot mit bekanntem Versand, nicht "Shop pruefen"
+            val bestOffer = shown.firstOrNull { !it.doubtful && it.shipping != null && !it.similar }
+                ?: shown.firstOrNull { !it.doubtful && it.shipping != null }
+                ?: shown.firstOrNull { !it.doubtful } ?: shown.first()
             results.addView(bestCard(bestOffer), lp(MATCH, WRAP).apply { topMargin = dp(12) })
-            val rest = r.offers.filter { it !== bestOffer }
+            val rest = shown.filter { it !== bestOffer }
             if (rest.isNotEmpty()) {
-                results.addView(caption("WEITERE ANGEBOTE"))
+                results.addView(caption(if (sf == null) "WEITERE ANGEBOTE" else "WEITERE BEI ${sf.uppercase(loc)}"))
                 val best = bestOffer.total
                 rest.forEach { o ->
-                    results.addView(offerRow(o, o.total - best), lp(MATCH, WRAP).apply { topMargin = dp(8) })
+                    results.addView(offerRow(o, o.total - best), lp(MATCH, WRAP).apply { topMargin = dp(6) })
                 }
             }
         }
+
+        // Hinweis von Claude: zugeklappt
         if (r.hint.isNotBlank()) {
-            results.addView(label("Hinweis: " + r.hint, 12f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(12) })
+            val h = label((if (hintOpen) "\u25BE Hinweis von Claude\n" + r.hint else "\u25B8 Hinweis von Claude anzeigen"),
+                12f, pal.muted).apply {
+                isClickable = true
+                setPadding(0, dp(6), 0, dp(6))
+                setOnClickListener { hintOpen = !hintOpen; showResult() }
+            }
+            results.addView(h, lp(MATCH, WRAP).apply { topMargin = dp(10) })
         }
         val tIt = r.termIt.ifBlank { r.product }
         val tDe = r.termDe.ifBlank { r.product }
         results.addView(button("SELBST SCHAUEN (Trovaprezzi, Amazon, eBay ...)") { lookYourself(tIt, tDe) }.apply {
             letterSpacing = 0.05f
-        }, lp(MATCH, WRAP).apply { topMargin = dp(14) })
+        }, lp(MATCH, WRAP).apply { topMargin = dp(12) })
     }
+
+    private fun hScroll(v: View): android.widget.HorizontalScrollView =
+        android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(v)
+        }
 
     private fun meta(o: Offer): String {
         val parts = ArrayList<String>()

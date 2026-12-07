@@ -105,7 +105,10 @@ class SettingsActivity : BaseActivity() {
                 }
                 box.addView(card, lp(MATCH, WRAP).apply { topMargin = dp(5) })
             }
-            box.addView(small("Protokoll leeren") { confirmClear() }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
+            val pRow = hRow()
+            pRow.addView(small("Protokoll kopieren", true) { copyLog() }, lp(0, WRAP, 1f))
+            pRow.addView(small("Protokoll leeren") { confirmClear() }, lp(0, WRAP, 1f).apply { leftMargin = dp(6) })
+            box.addView(pRow, lp(MATCH, WRAP).apply { topMargin = dp(8) })
         }
 
         // --- Claude API ---
@@ -288,6 +291,20 @@ class SettingsActivity : BaseActivity() {
             r.addView(button("Schließen", true) { d.dismiss() }, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
             box.addView(r, lp(MATCH, WRAP).apply { topMargin = dp(10) })
         }
+    }
+
+    /** Ganzes Protokoll mit allen Details in die Zwischenablage (zum Einfuegen im Chat). */
+    private fun copyLog() {
+        val tf = SimpleDateFormat("dd.MM. HH:mm", loc)
+        val sb = StringBuilder("Preis-Suche ${BuildConfig.VERSION_NAME} - Kosten-Protokoll\n")
+        prefs.log().forEach { e ->
+            sb.append("\n${tf.format(Date(e.time))}  ${e.query.replace('\n', ' ')}  ${dollar3(e.cost)}" +
+                (if (e.ok) "" else "  FEHLER") + "\n")
+            sb.append("  ${shortModel(e.model)} · ein ${tokens(e.inTokens)} / aus ${tokens(e.outTokens)} Tokens · " +
+                "${e.webSearches} Websuchen\n")
+            if (e.info.isNotBlank()) e.info.lines().forEach { sb.append("  | ").append(it).append('\n') }
+        }
+        copy(sb.toString(), "Protokoll")
     }
 
     private fun confirmClear() {
