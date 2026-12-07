@@ -171,9 +171,10 @@ object PriceSearch {
 
     private fun recognize(img: String, query: String, key: String, usage: Usage): Recognition {
         val m = Config.RECOGNIZE_MODEL
+        val extra = if (query.isNotBlank()) "Zusatz von mir: $query" else ""
         val prompt = """
-Auf dem Bild (Foto oder Screenshot) ist ein Produkt, das ich günstig kaufen möchte.${if (query.isNotBlank()) "
-Zusatz von mir: $query" else ""}
+Auf dem Bild (Foto oder Screenshot) ist ein Produkt, das ich günstig kaufen möchte.
+$extra
 Erkenne es so genau wie möglich: Marke, Modell/Artikelnummer (Text auf dem Bild, Etikett, Verpackung, Form, typische Merkmale).
 Ist keine Marke zu sehen, beschreibe die Produktart genau (wofür, Größe/Maße geschätzt, Material, besondere Merkmale),
 damit man ähnliche Produkte findet. Ein Preis auf dem Bild nur in "preis_bild".
