@@ -255,13 +255,13 @@ REGELN:
 - Preis in Euro so wie angezeigt. "versand": Versandkosten nach $land, wenn auf der Seite steht (z.B. "spedizione gratuita" = 0,
   "+ 4,90 € spedizione", "Versand nach Italien"); sonst null. Bei amazon.de: Lieferung nach $land nur, wenn erkennbar.
 - "url": passende Adresse aus den Links der Seite (zum Angebot), KURZ: ohne Tracking-Teile (alles nach "?" weglassen,
-  ausser bei Trovaprezzi/Idealo-Weiterleitungen). Wenn keine passt, die Adresse der Suchseite.
+  ausser bei Trovaprezzi/Google-Weiterleitungen). Wenn keine passt, die Adresse der Suchseite.
 - Halte alles knapp: "hinweis" je Angebot hoechstens 8 Woerter, oft leer. Keine Erklaerungen ausserhalb des JSON.
 - "quelle": Name der Seite (z.B. Trovaprezzi, eBay.it); "shop": Händler, wenn genannt, sonst die Seite.
 - Erfinde NIE Preise oder Shops - nur was im Text steht. Lieber weniger Angebote als falsche.
 - "vertrauen": "ok" bei bekannten Shops/Marktplätzen oder Bewertungen; "pruefen" bei unbekannten Händlern.
 - Aus JEDER Seite höchstens 3 Angebote (die günstigsten passenden), insgesamt höchstens 15 - damit alle Seiten
-  vorkommen (Trovaprezzi, Idealo, Amazon, eBay, Geizhals). "quelle" muss genau der Seitenname aus "=====" sein.
+  vorkommen (Trovaprezzi, Google Shopping, Amazon, eBay, Geizhals). "quelle" muss genau der Seitenname aus "=====" sein.
 - In "hinweis" kurz, welche Seiten nichts brauchbares hatten (z.B. Robot-Prüfung).
 
 Antworte NUR mit diesem JSON:

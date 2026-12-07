@@ -667,8 +667,14 @@ class MainActivity : BaseActivity() {
             if (rest.isNotEmpty()) {
                 results.addView(caption(if (sf == null) "WEITERE ANGEBOTE" else "WEITERE BEI ${sf.uppercase(loc)}"))
                 val best = bestOffer.total
-                rest.forEach { o ->
-                    results.addView(offerRow(o, o.total - best), lp(MATCH, WRAP).apply { topMargin = dp(6) })
+                var lineDone = false
+                rest.forEachIndexed { i, o ->
+                    // Trennzeile vor den Angeboten ohne bekannten Versand (die stehen absichtlich unten)
+                    if (!lineDone && o.shipping == null && i > 0) {
+                        lineDone = true
+                        results.addView(unknownShippingLine(), lp(MATCH, WRAP).apply { topMargin = dp(10) })
+                    }
+                    results.addView(offerRow(o, o.total - best), lp(MATCH, WRAP).apply { topMargin = dp(4) })
                 }
             }
         }
@@ -752,27 +758,44 @@ class MainActivity : BaseActivity() {
 
     private fun offerRow(o: Offer, diff: Double): View {
         val row = hRow().apply {
-            setPadding(dp(12), dp(10), dp(10), dp(10))
+            setPadding(dp(10), dp(6), dp(8), dp(6))
             background = ripple(rounded(alpha(pal.card, 0xD8), alpha(pal.acc, 0x50), 10f))
             isClickable = true
             setOnClickListener { open(o) }
             setOnLongClickListener { copy(o.url, "Link"); true }
         }
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        left.addView(label(shopName(o), 14f, pal.fg, true))
-        if (o.doubtful) left.addView(checkTag(), lp(WRAP, WRAP).apply { topMargin = dp(2) })
-        if (o.similar) left.addView(similarTag(), lp(WRAP, WRAP).apply { topMargin = dp(2) })
-        left.addView(label(meta(o), 10.5f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(2) })
-        if (o.note.isNotBlank()) left.addView(label(o.note, 10.5f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(2) })
+        left.addView(label(shopName(o), 12.5f, pal.fg, true).apply { maxLines = 2 })
+        // Schilder nebeneinander statt untereinander
+        if (o.doubtful || o.similar) {
+            val tags = hRow()
+            if (o.doubtful) tags.addView(checkTag(), lp(WRAP, WRAP).apply { rightMargin = dp(4) })
+            if (o.similar) tags.addView(similarTag())
+            left.addView(tags, lp(WRAP, WRAP).apply { topMargin = dp(1) })
+        }
+        left.addView(label(meta(o), 10f, pal.muted).apply { maxLines = 2 }, lp(MATCH, WRAP).apply { topMargin = dp(1) })
+        if (o.note.isNotBlank()) left.addView(label(o.note, 10f, pal.warn).apply { maxLines = 2 },
+            lp(MATCH, WRAP).apply { topMargin = dp(1) })
         row.addView(left, lp(0, WRAP, 1f))
         val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
-        right.addView(priceText(o.total, 15f, pal.fg).apply { gravity = Gravity.END })
-        if (diff > 0.004) right.addView(label("+" + euro(diff), 10.5f, pal.warn).apply { gravity = Gravity.END })
-        else if (diff < -0.004) right.addView(label("-" + euro(-diff), 10.5f, pal.muted).apply { gravity = Gravity.END })
+        right.addView(priceText(o.total, 14f, pal.fg).apply { gravity = Gravity.END })
+        if (diff > 0.004) right.addView(label("+" + euro(diff), 10f, pal.warn).apply { gravity = Gravity.END })
+        else if (diff < -0.004) right.addView(label("-" + euro(-diff), 10f, pal.muted).apply { gravity = Gravity.END })
         row.addView(right, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
-        row.addView(iconButton("\u2197\uFE0E") { open(o) }.apply { textSize = 15f * zoom },
-            lp(dp(34), dp(34)).apply { leftMargin = dp(10) })
+        row.addView(iconButton("\u2197\uFE0E") { open(o) }.apply { textSize = 13f * zoom },
+            lp(dp(28), dp(28)).apply { leftMargin = dp(8) })
         return row
+    }
+
+    /** Trennzeile: ab hier ist der Versand nach Italien nicht bekannt. */
+    private fun unknownShippingLine(): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(View(this).apply { setBackgroundColor(alpha(pal.warn, 0x90)) }, lp(MATCH, maxOf(1, dp(1))))
+        box.addView(label("VERSAND NACH ITALIEN UNKLAR – SELBST PRÜFEN", 10f, pal.warn, true).apply {
+            letterSpacing = 0.12f
+        }, lp(MATCH, WRAP).apply { topMargin = dp(4) })
+        box.addView(label("Diese Preise sind ohne Versand. Am Ende oft teurer als die Angebote oben.", 10f, pal.muted))
+        return box
     }
 
     /** Oranges Schild "Shop prüfen" (unbekannter Shop). */

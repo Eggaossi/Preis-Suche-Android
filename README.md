@@ -1,7 +1,7 @@
 # Preis-Suche
 
 Android-App: Produkt eingeben oder aus einer Shop-App teilen, Claude sucht im Netz die günstigsten
-Angebote (Trovaprezzi, Idealo, Geizhals, Amazon.it ...) und zeigt sie sortiert nach Gesamtpreis inklusive
+Angebote (Trovaprezzi, Google Shopping, Geizhals, Amazon.it ...) und zeigt sie sortiert nach Gesamtpreis inklusive
 Versand nach Italien.
 
 - Braucht einen eigenen API-Schlüssel aus der Claude Console (Einstellungen der App).

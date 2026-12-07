@@ -78,7 +78,7 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
       mit Text (Begriffe it/de aus Erkennung: Marke+Modell oder Produktart).
   (2) Neue Werkzeuge web_search_20260318 + web_fetch_20260318 (dynamic filtering), bei HTTP 400 automatisch
       Grundversion (Prefs.newTools=false, Einstellung "Filterung"); max. 8 Seitenabrufe a 10000 Tokens.
-      ShopLinks.kt: Such-URLs (Trovaprezzi, Idealo.it, Amazon.it/.de, eBay.it/.de Sofort-Kaufen nach Preis+Versand,
+      ShopLinks.kt: Such-URLs (Trovaprezzi, Google Shopping (google.it tbm=shop, frueher Idealo.it), Amazon.it/.de, eBay.it/.de Sofort-Kaufen nach Preis+Versand,
       Geizhals) stehen in der Nutzer-Nachricht, damit Claude sie mit web_fetch oeffnen darf (Regel: nur URLs aus
       Nutzer-Nachricht/Suchergebnissen). Claude liefert begriff_it/begriff_de.
   (3) Knopf SELBST SCHAUEN unter dem Ergebnis: dieselben Such-Links im Browser (kostenlos).
@@ -117,6 +117,14 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   Name proxmox-preis-suche, Label proxmox, Dienst actions.runner.Eggaossi-Preis-Suche-Android.proxmox-preis-suche
   (laeuft). .env: ANDROID_HOME, ANDROID_SDK_ROOT, JAVA_HOME. build.yml: runs-on [self-hosted, proxmox] + concurrency.
   Weitere Repos: je Repo eigener Ordner /home/runner/<kurz> + eigene Anmeldung (Konto ohne Organisation).
+07.12.2026: 1.0.12 am Handy GETESTET: alle Seiten ausser Idealo.it liefern Text (Idealo immer leer/blockiert),
+  Ergebnis mit eBay.it/.de und Amazon.de, 0,011 $. Nutzer fragte, warum nicht nach Preis sortiert: Sortierung ist
+  erst "Versand bekannt", dann "Versand unbekannt", je nach Gesamtpreis (gewollt).
+07.12.2026 naechster Build (3 Aenderungen, Nutzer waehlte Variante B): (1) Trennzeile "VERSAND NACH ITALIEN UNKLAR -
+  SELBST PRUEFEN" vor den Angeboten ohne bekannten Versand; (2) Idealo.it raus, Google Shopping (google.it, tbm=shop)
+  rein, Cookie-Abfrage vorab mit SOCS=CAI (= alle ablehnen) beantwortet; (3) kompaktere Angebotszeilen (kleinere
+  Schrift/Abstaende, Schilder nebeneinander, max. 2 Zeilen je Text). Zoom 70-200 % gibt es schon in den Einstellungen.
+  NUR gebaut, NICHT am Handy getestet (Google koennte Robot-Pruefung zeigen -> im Protokoll Zeichenzahl pruefen).
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

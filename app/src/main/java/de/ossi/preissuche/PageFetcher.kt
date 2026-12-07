@@ -27,6 +27,12 @@ class PageFetcher(private val ctx: Context) {
 
     @SuppressLint("SetJavaScriptEnabled")
     fun fetchAll(links: List<ShopLinks.Link>, done: (List<Page>) -> Unit) {
+        // Google: Cookie-Abfrage vorab mit "Alle ablehnen" beantworten (SOCS=CAI), sonst kommt nur die Abfrage-Seite
+        try {
+            val cm = android.webkit.CookieManager.getInstance()
+            cm.setAcceptCookie(true)
+            cm.setCookie("https://www.google.it", "SOCS=CAI; Domain=.google.it; Path=/; Secure")
+        } catch (_: Exception) { }
         val results = arrayOfNulls<Page>(links.size)
         var open = links.size
         fun finish(i: Int, p: Page) {
