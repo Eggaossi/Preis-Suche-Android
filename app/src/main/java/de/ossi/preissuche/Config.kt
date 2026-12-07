@@ -75,7 +75,7 @@ object Config {
     const val PAGE_MAX_CHARS = 12_000
     const val PAGE_MAX_LINKS = 60
     /** Auslesen der Seiten: Antwort darf lang sein (bis 12 Angebote). */
-    const val EXTRACT_MAX_TOKENS = 4000
+    const val EXTRACT_MAX_TOKENS = 10000
 
     // ---------- Lieferland ----------
     /** Name fuer die Anfrage, Laendercode fuer die Websuche. */

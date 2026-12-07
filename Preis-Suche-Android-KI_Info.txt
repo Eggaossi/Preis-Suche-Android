@@ -99,6 +99,9 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   keine festen Ausleseregeln (geht nicht kaputt bei Seitenaenderung). Kein Login noetig (oeffentliche Suchseiten).
   KI-Websuche bleibt als Suchart 1 in den Einstellungen. Protokoll: Zeichen je Seite bzw. "leer/blockiert".
   NUR gebaut, NICHT am Handy getestet (Amazon zeigt evtl. Robot-Pruefung).
+07.12.2026: 1.0.8 am Handy GETESTET: Seiten am Handy geladen (54.581 Tokens ein = Seiten da), aber Antwort genau
+  4.000 Tokens = bei max_tokens abgeschnitten -> keine Liste (Kosten nur 0,007 $). Fix: EXTRACT_MAX_TOKENS 10000,
+  kurze URLs/Hinweise im Prompt, repairJson rettet alle vollstaendigen Angebote aus abgeschnittener Antwort.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

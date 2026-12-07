@@ -248,7 +248,9 @@ REGELN:
 - Zustand: $zustand. Bei eBay keine laufenden Auktionen ("Sofort-Kaufen" ist ok); "verkaeufer": gewerblich/privat wenn erkennbar.
 - Preis in Euro so wie angezeigt. "versand": Versandkosten nach $land, wenn auf der Seite steht (z.B. "spedizione gratuita" = 0,
   "+ 4,90 € spedizione", "Versand nach Italien"); sonst null. Bei amazon.de: Lieferung nach $land nur, wenn erkennbar.
-- "url": passende Adresse aus den Links der Seite (zum Angebot); wenn keine passt, die Adresse der Suchseite.
+- "url": passende Adresse aus den Links der Seite (zum Angebot), KURZ: ohne Tracking-Teile (alles nach "?" weglassen,
+  ausser bei Trovaprezzi/Idealo-Weiterleitungen). Wenn keine passt, die Adresse der Suchseite.
+- Halte alles knapp: "hinweis" je Angebot hoechstens 8 Woerter, oft leer. Keine Erklaerungen ausserhalb des JSON.
 - "quelle": Name der Seite (z.B. Trovaprezzi, eBay.it); "shop": Händler, wenn genannt, sonst die Seite.
 - Erfinde NIE Preise oder Shops - nur was im Text steht. Lieber weniger Angebote als falsche.
 - "vertrauen": "ok" bei bekannten Shops/Marktplätzen oder Bewertungen; "pruefen" bei unbekannten Händlern.
@@ -280,7 +282,9 @@ Antworte NUR mit diesem JSON:
         val text = textOf(resp)
         usage.note(String.format(java.util.Locale.GERMANY, "Auslesen: %s, %,d Tokens ein, %.3f \$",
             resp.optString("stop_reason"), usage.inTokens, usage.cost))
-        val json = extractJson(text) ?: run {
+        val json = extractJson(text) ?: repairJson(text)?.also {
+            usage.note("Antwort war abgeschnitten (${resp.optString("stop_reason")}) - vollstaendige Angebote gerettet")
+        } ?: run {
             usage.note("Keine Liste: " + text.takeLast(Config.DEBUG_TEXT_CHARS).ifBlank { "(kein Text)" })
             throw SearchException("Claude hat keine lesbare Liste geschickt. Details im Kosten-Protokoll.", usage)
         }
@@ -549,6 +553,35 @@ Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
             try { return JSONObject(text.substring(a, b + 1)) } catch (_: Exception) { }
         }
         return null
+    }
+
+    /**
+     * Abgeschnittenes JSON retten (max_tokens erreicht): alles bis zum letzten vollstaendigen Angebot nehmen
+     * und die Klammern schliessen.
+     */
+    fun repairJson(text: String): JSONObject? {
+        val start = text.indexOf('{')
+        val arr = text.indexOf("\"angebote\"")
+        if (start < 0 || arr < 0) return null
+        val open = text.indexOf('[', arr)
+        if (open < 0) return null
+        var lastEnd = -1
+        var i = open + 1
+        while (i < text.length) {
+            val b = text.indexOf('{', i)
+            if (b < 0) break
+            val e = matchingBrace(text, b)
+            if (e < 0) break
+            lastEnd = e
+            i = e + 1
+        }
+        val head = text.substring(start, open + 1)
+        val body = if (lastEnd > 0) text.substring(open + 1, lastEnd + 1) else ""
+        return try {
+            JSONObject("$head$body]}")
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun matchingBrace(s: String, open: Int): Int {
