@@ -28,7 +28,7 @@ BR=$(echo "$INFO" | jq -r .default_branch)
 # 1) Workflow pruefen: nur Android/Gradle-Builds auf Linux
 WF=$(curl -sf "${H[@]}" -H "Accept: application/vnd.github.raw" "$API/contents/.github/workflows/build.yml?ref=$BR") || {
   echo "ABBRUCH: keine .github/workflows/build.yml in $NAME"; exit 1; }
-if ! echo "$WF" | grep -q "gradlew"; then
+if ! echo "$WF" | grep -qE "gradlew|assembleRelease"; then
   echo "ABBRUCH: build.yml baut nicht mit Gradle (kein Android?). Nur Android-Apps kommen auf den Proxmox."
   exit 1
 fi
