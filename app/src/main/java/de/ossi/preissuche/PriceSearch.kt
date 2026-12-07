@@ -1,0 +1,319 @@
+package de.ossi.preissuche
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+
+/** Ein Angebot. versand = null heisst unbekannt. */
+class Offer(
+    val shop: String,
+    val source: String,
+    val price: Double,
+    val shipping: Double?,
+    val delivery: String,
+    val condition: String,
+    val url: String,
+    val note: String,
+) {
+    val total: Double get() = price + (shipping ?: 0.0)
+
+    fun toJson(): JSONObject = JSONObject().put("shop", shop).put("quelle", source).put("preis", price)
+        .put("versand", shipping ?: JSONObject.NULL).put("lieferzeit", delivery).put("zustand", condition)
+        .put("url", url).put("hinweis", note)
+
+    companion object {
+        fun from(o: JSONObject): Offer? {
+            val price = num(o.opt("preis")) ?: return null
+            if (price <= 0.0) return null
+            return Offer(
+                shop = o.optString("shop").ifBlank { "Shop" },
+                source = o.optString("quelle"),
+                price = price,
+                shipping = num(o.opt("versand")),
+                delivery = o.optString("lieferzeit"),
+                condition = o.optString("zustand"),
+                url = o.optString("url"),
+                note = o.optString("hinweis"),
+            )
+        }
+
+        /** Zahl auch aus "89,90 €" oder "1.299,00" lesen. */
+        fun num(v: Any?): Double? = when (v) {
+            null, JSONObject.NULL -> null
+            is Number -> v.toDouble()
+            is String -> {
+                var s = v.replace("€", "").replace("EUR", "").replace(" ", "").trim()
+                if (s.contains(',')) s = s.replace(".", "").replace(',', '.')
+                s.toDoubleOrNull()
+            }
+            else -> null
+        }
+    }
+}
+
+/** Verbrauch einer Preissuche (zum Gegenpruefen). */
+class Usage(var inTokens: Long = 0, var outTokens: Long = 0, var webSearches: Int = 0, var cost: Double = 0.0)
+
+class SearchResult(
+    val product: String,
+    val offers: List<Offer>,
+    val hint: String,
+    val usage: Usage,
+    val seconds: Int,
+) {
+    fun toJson(): String = JSONObject().put("produkt", product).put("hinweis", hint)
+        .put("angebote", JSONArray().apply { offers.forEach { put(it.toJson()) } })
+        .put("in", usage.inTokens).put("out", usage.outTokens).put("ws", usage.webSearches).put("c", usage.cost)
+        .put("s", seconds).toString()
+
+    companion object {
+        fun fromJson(s: String): SearchResult? = try {
+            val o = JSONObject(s)
+            val a = o.optJSONArray("angebote") ?: JSONArray()
+            SearchResult(o.optString("produkt"), (0 until a.length()).mapNotNull { Offer.from(a.getJSONObject(it)) },
+                o.optString("hinweis"), Usage(o.optLong("in"), o.optLong("out"), o.optInt("ws"), o.optDouble("c", 0.0)),
+                o.optInt("s"))
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
+
+/** Fehler mit dem bis dahin angefallenen Verbrauch (der kostet trotzdem). */
+class SearchException(msg: String, val usage: Usage) : Exception(msg)
+
+/** Einstellungen fuer eine Suche (Kopie, damit der Hintergrund-Thread nicht auf Prefs zugreift). */
+class SearchOptions(
+    val key: String,
+    val model: Config.Model,
+    val countryName: String,
+    val countryCode: String,
+    val maxSearches: Int,
+    val wantNew: Boolean,
+    val wantUsed: Boolean,
+    val onlyLocal: Boolean,
+)
+
+/** Preissuche ueber die Claude API mit Websuche. Claude antwortet am Ende mit JSON. */
+object PriceSearch {
+
+    fun run(query: String, opt: SearchOptions): SearchResult {
+        val start = System.currentTimeMillis()
+        val usage = Usage()
+        val messages = JSONArray().put(JSONObject().put("role", "user").put("content", userPrompt(query, opt)))
+        var last: JSONObject? = null
+        for (round in 1..Config.MAX_ROUNDS) {
+            val body = JSONObject()
+                .put("model", opt.model.id)
+                .put("max_tokens", Config.MAX_TOKENS)
+                .put("system", systemPrompt(opt))
+                .put("messages", messages)
+                .put("tools", JSONArray().put(tool(opt)))
+            val resp = post(body, opt.key, usage)
+            addUsage(resp, opt.model, usage)
+            last = resp
+            if (resp.optString("stop_reason") == "pause_turn") {
+                // Lange Suche: Antwort unveraendert zurueckgeben, dann macht Claude weiter
+                messages.put(JSONObject().put("role", "assistant").put("content", resp.optJSONArray("content") ?: JSONArray()))
+                continue
+            }
+            break
+        }
+        val text = textOf(last)
+        val json = extractJson(text)
+            ?: throw SearchException("Claude hat keine lesbare Liste geschickt. Bitte nochmal suchen oder genauer eingeben.", usage)
+        val arr = json.optJSONArray("angebote") ?: JSONArray()
+        val offers = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> Offer.from(o) } }
+            .sortedBy { it.total }
+        val secs = ((System.currentTimeMillis() - start) / 1000).toInt()
+        return SearchResult(json.optString("produkt").ifBlank { query }, offers, json.optString("hinweis"), usage, secs)
+    }
+
+    private fun tool(opt: SearchOptions): JSONObject {
+        val loc = JSONObject().put("type", "approximate").put("country", opt.countryCode)
+        if (opt.countryCode == "IT") loc.put("city", Config.DEFAULT_CITY).put("region", Config.DEFAULT_REGION)
+        return JSONObject()
+            .put("type", Config.WEB_SEARCH_TOOL)
+            .put("name", "web_search")
+            .put("max_uses", opt.maxSearches)
+            .put("user_location", loc)
+    }
+
+    private fun systemPrompt(opt: SearchOptions): String {
+        val land = opt.countryName
+        val zustand = when {
+            opt.wantNew && opt.wantUsed -> "Neuware und gebrauchte/generalüberholte Ware"
+            opt.wantUsed -> "nur gebrauchte oder generalüberholte Ware"
+            else -> "nur Neuware"
+        }
+        val shops = if (opt.onlyLocal) "Nur Shops mit Sitz in $land." else "Shops aus ganz Europa, wenn sie nach $land liefern."
+        return """
+Du bist ein Preisvergleichs-Assistent für einen Käufer in $land.
+Suche mit der Websuche aktuelle Angebote für das genannte Produkt. Nutze Preisvergleichsseiten
+(z.B. trovaprezzi.it, idealo.it, idealo.de, geizhals.at, geizhals.de, google shopping) und große Shops (z.B. amazon.it).
+
+Regeln:
+- Genau dasselbe Produkt bzw. Modell. Kein Zubehör, keine anderen Sets/Varianten. Weicht ein Angebot ab (z.B. ohne Akku), schreibe das in "hinweis".
+- Zustand: $zustand.
+- $shops Nur Angebote, die nach $land liefern.
+- Preise in Euro inklusive MwSt. Versandkosten nach $land, wenn bekannt, sonst null.
+- Erfinde NIE Preise, Shops oder Links. Nimm nur, was in den Suchergebnissen steht. Lieber weniger Angebote als falsche.
+- "url": die Seite des Angebots oder der Vergleichsseite aus den Suchergebnissen.
+- Höchstens 12 Angebote, je Shop nur das günstigste.
+- Mach nicht mehr Websuchen als nötig.
+
+Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
+{"produkt":"genauer Produktname","hinweis":"kurzer Hinweis auf Deutsch oder leer",
+ "angebote":[{"shop":"Shopname","quelle":"z.B. Idealo, Trovaprezzi, Geizhals oder Shop direkt",
+ "preis":89.90,"versand":0,"lieferzeit":"2-3 Tage","zustand":"neu","url":"https://...","hinweis":""}]}
+""".trim()
+    }
+
+    private fun userPrompt(query: String, opt: SearchOptions): String =
+        if (query.contains("http://") || query.contains("https://"))
+            "Dieses Produkt wurde mir aus einer App geteilt (Titel und/oder Link):\n$query\n\n" +
+                "Finde heraus, welches Produkt das ist, und suche die günstigsten Angebote mit Lieferung nach ${opt.countryName}."
+        else
+            "Produkt: $query\n\nSuche die günstigsten Angebote mit Lieferung nach ${opt.countryName}."
+
+    private fun post(body: JSONObject, key: String, usage: Usage): JSONObject {
+        val con = try {
+            (URL(Config.API_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = Config.CONNECT_TIMEOUT_MS
+                readTimeout = Config.READ_TIMEOUT_MS
+                doOutput = true
+                setRequestProperty("content-type", "application/json")
+                setRequestProperty("x-api-key", key)
+                setRequestProperty("anthropic-version", Config.API_VERSION)
+            }
+        } catch (e: Exception) {
+            throw SearchException("Verbindung nicht möglich: ${e.javaClass.simpleName}", usage)
+        }
+        try {
+            OutputStreamWriter(con.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
+            val code = con.responseCode
+            val stream = if (code in 200..299) con.inputStream else con.errorStream
+            val txt = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code in 200..299) return JSONObject(txt)
+            val apiMsg = try {
+                JSONObject(txt).optJSONObject("error")?.optString("message") ?: ""
+            } catch (_: Exception) {
+                ""
+            }
+            throw SearchException(errorText(code, apiMsg), usage)
+        } catch (e: SearchException) {
+            throw e
+        } catch (e: UnknownHostException) {
+            throw SearchException("Kein Internet (Server nicht gefunden).", usage)
+        } catch (e: SocketTimeoutException) {
+            throw SearchException("Zeitüberschreitung - Claude hat zu lange gebraucht. Bitte nochmal.", usage)
+        } catch (e: Exception) {
+            throw SearchException("Fehler: ${e.javaClass.simpleName} ${e.message ?: ""}".trim(), usage)
+        } finally {
+            con.disconnect()
+        }
+    }
+
+    private fun errorText(code: Int, apiMsg: String): String {
+        val m = apiMsg.lowercase()
+        return when {
+            code == 401 -> "API-Schlüssel ungültig. Bitte in den Einstellungen prüfen."
+            code == 403 -> "Kein Zugriff mit diesem Schlüssel ($apiMsg)."
+            m.contains("credit balance") -> "Guthaben in der Claude Console ist aufgebraucht. Bitte aufladen."
+            code == 429 -> "Zu viele Anfragen. Bitte kurz warten."
+            code == 529 || code == 503 -> "Claude ist gerade überlastet. Bitte gleich nochmal."
+            code == 404 -> "Modell nicht gefunden ($apiMsg). Anderes Modell in den Einstellungen wählen."
+            else -> "Fehler $code: ${apiMsg.ifBlank { "unbekannt" }}"
+        }
+    }
+
+    /** Tokens und Websuchen aus der Antwort zaehlen und Kosten berechnen. */
+    private fun addUsage(resp: JSONObject, model: Config.Model, usage: Usage) {
+        val u = resp.optJSONObject("usage") ?: return
+        val input = u.optLong("input_tokens") + u.optLong("cache_creation_input_tokens") + u.optLong("cache_read_input_tokens")
+        val output = u.optLong("output_tokens")
+        val ws = u.optJSONObject("server_tool_use")?.optInt("web_search_requests") ?: 0
+        var inP = model.inPerM
+        var outP = model.outPerM
+        if (model.id.contains("haiku") && input > Config.HAIKU_LONG_LIMIT) {
+            inP = Config.HAIKU_LONG_IN
+            outP = Config.HAIKU_LONG_OUT
+        }
+        usage.inTokens += input
+        usage.outTokens += output
+        usage.webSearches += ws
+        usage.cost += input * inP / 1_000_000.0 + output * outP / 1_000_000.0 + ws * Config.PRICE_PER_WEB_SEARCH
+    }
+
+    private fun textOf(resp: JSONObject?): String {
+        val content = resp?.optJSONArray("content") ?: return ""
+        val sb = StringBuilder()
+        for (i in 0 until content.length()) {
+            val b = content.optJSONObject(i) ?: continue
+            if (b.optString("type") == "text") sb.append(b.optString("text"))
+        }
+        return sb.toString()
+    }
+
+    /** JSON aus dem Text holen (auch wenn Claude doch etwas davor schreibt oder ```json benutzt). */
+    fun extractJson(text: String): JSONObject? {
+        val fence = Regex("```(?:json)?\\s*(\\{[\\s\\S]*?\\})\\s*```").findAll(text).lastOrNull()
+        if (fence != null) {
+            try { return JSONObject(fence.groupValues[1]) } catch (_: Exception) { }
+        }
+        // Letztes Objekt mit "angebote" suchen
+        val key = text.lastIndexOf("\"angebote\"")
+        if (key >= 0) {
+            var startIdx = text.lastIndexOf('{', key)
+            while (startIdx >= 0) {
+                val end = matchingBrace(text, startIdx)
+                if (end > key) {
+                    try { return JSONObject(text.substring(startIdx, end + 1)) } catch (_: Exception) { }
+                }
+                startIdx = if (startIdx > 0) text.lastIndexOf('{', startIdx - 1) else -1
+            }
+        }
+        val a = text.indexOf('{')
+        val b = text.lastIndexOf('}')
+        if (a >= 0 && b > a) {
+            try { return JSONObject(text.substring(a, b + 1)) } catch (_: Exception) { }
+        }
+        return null
+    }
+
+    private fun matchingBrace(s: String, open: Int): Int {
+        var depth = 0
+        var inStr = false
+        var esc = false
+        for (i in open until s.length) {
+            val ch = s[i]
+            if (inStr) {
+                if (esc) esc = false
+                else if (ch == '\\') esc = true
+                else if (ch == '"') inStr = false
+                continue
+            }
+            when (ch) {
+                '"' -> inStr = true
+                '{' -> depth++
+                '}' -> { depth--; if (depth == 0) return i }
+            }
+        }
+        return -1
+    }
+
+    /** Schluessel pruefen: kleinste Anfrage ohne Websuche (kostet Bruchteile eines Cents). */
+    fun test(key: String, model: Config.Model): Usage {
+        val usage = Usage()
+        val body = JSONObject().put("model", model.id).put("max_tokens", 5)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Sag nur: OK")))
+        val resp = post(body, key, usage)
+        addUsage(resp, model, usage)
+        return usage
+    }
+}

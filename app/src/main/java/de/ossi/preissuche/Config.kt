@@ -1,0 +1,67 @@
+package de.ossi.preissuche
+
+/** Alle festen Werte an einer Stelle (wie config.h bei den ESP-Projekten). */
+object Config {
+    // ---------- Claude API ----------
+    const val API_URL = "https://api.anthropic.com/v1/messages"
+    const val API_VERSION = "2023-06-01"
+    /** Websuche: Grundversion, laeuft mit allen Modellen (ohne Code-Ausfuehrung). */
+    const val WEB_SEARCH_TOOL = "web_search_20250305"
+    const val CONNECT_TIMEOUT_MS = 20_000
+    /** Eine Suche mit mehreren Websuchen kann dauern. */
+    const val READ_TIMEOUT_MS = 180_000
+    const val MAX_TOKENS = 4096
+    /** Bei "pause_turn" so oft weiterfragen. */
+    const val MAX_ROUNDS = 4
+
+    /** Modelle zur Auswahl (Name, Modell-ID, Preis in $ je 1 Mio. Tokens Eingabe / Ausgabe). Stand Preise 07.12.2026. */
+    class Model(val label: String, val id: String, val inPerM: Double, val outPerM: Double)
+
+    val MODELS = listOf(
+        Model("Haiku 5.5 (günstig)", "claude-haiku-5-5", 0.10, 0.50),
+        Model("Sonnet 5.5 (genauer)", "claude-sonnet-5-5", 2.0, 10.0),
+    )
+
+    /** Haiku: ueber 100k Tokens Eingabe je Anfrage gilt der hoehere Preis. */
+    const val HAIKU_LONG_LIMIT = 100_000
+    const val HAIKU_LONG_IN = 0.50
+    const val HAIKU_LONG_OUT = 2.50
+
+    /** Jede Websuche kostet 10 $ je 1000 = 0,01 $. */
+    const val PRICE_PER_WEB_SEARCH = 0.01
+
+    /** Wie viele Websuchen Claude je Preissuche hoechstens machen darf (Kosten-Bremse). */
+    const val DEFAULT_MAX_SEARCHES = 5
+    val MAX_SEARCH_CHOICES = listOf(3, 5, 8)
+
+    /** Guthaben-Anzeige wird orange darunter. */
+    const val LOW_BALANCE = 2.0
+    const val DEFAULT_BALANCE = 20.0
+
+    /** Abrechnung zum Gegenpruefen. */
+    const val BILLING_URL = "https://platform.claude.com/settings/billing"
+    const val USAGE_URL = "https://platform.claude.com/usage"
+
+    /** So viele Eintraege bleiben im Kosten-Protokoll. */
+    const val LOG_MAX = 50
+
+    // ---------- Lieferland ----------
+    /** Name fuer die Anfrage, Laendercode fuer die Websuche. */
+    val COUNTRIES = listOf(
+        Pair("Italien", "IT"),
+        Pair("Österreich", "AT"),
+        Pair("Deutschland", "DE"),
+    )
+    const val DEFAULT_CITY = "Bruneck"
+    const val DEFAULT_REGION = "Südtirol"
+
+    // ---------- Anzeige ----------
+    const val ZOOM_MIN = 70
+    const val ZOOM_MAX = 200
+    const val ZOOM_STEP = 10
+    const val DEFAULT_THEME = Themes.BLUEPRINT
+    /** Rahmen "Neon-Ecken" (wie im Mockup) */
+    const val DEFAULT_FRAME = 11
+    /** Knoepfe 3D-Glanz */
+    const val DEFAULT_BUTTON_STYLE = 2
+}

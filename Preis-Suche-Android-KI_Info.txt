@@ -1,0 +1,48 @@
+═══════════════════════════════════════════════════════════════
+  Preis-Suche-Android-KI_Info.txt
+═══════════════════════════════════════════════════════════════
+Zuerst lesen: Repo Eggaossi/KI_Allgemein (GitHub-Gesamt-KI_Info.txt, KI_Allgemein.txt), dann diese Datei und CLAUDE.md.
+
+── Was ist das ──────────────────────────────────────────────────
+Android-App "Preis-Suche" (Paket de.ossi.preissuche): Preisvergleich wie JOSEPHA, aber eigene App.
+Produkt eingeben oder aus einer Shop-App teilen -> Claude (Anthropic API, Modell Haiku 5.5) sucht mit der
+Websuche bei Trovaprezzi, Idealo, Geizhals, Google Shopping und Shops (Amazon.it ...) -> eine Liste,
+sortiert nach Gesamtpreis inkl. Versand ins Lieferland (Vorgabe Italien, Standort Bruneck).
+Wunsch Nutzer: einfach, nicht ueberladen; NICHT per Webseiten-Auslesen (bricht bei Seitenaenderungen),
+sondern per KI (liest die Seiten wie ein Mensch).
+
+── Technik ──────────────────────────────────────────────────────
+Kotlin, ohne Compose, Oberflaeche im Code. Geruest aus Shelly-Uebersicht-Android (BaseActivity, Themes,
+Frames, Prefs mit Android-Keystore). Gebaut NUR von GitHub Actions -> Zweig apk (app.apk + version.txt).
+Signatur app/preissuche.jks (nie austauschen). Feste Werte in Config.kt.
+- PriceSearch.kt: POST https://api.anthropic.com/v1/messages, Tool web_search_20250305 (Grundversion,
+  laeuft mit allen Modellen), max_uses = Einstellung (3/5/8), user_location IT/Bruneck.
+  stop_reason pause_turn -> Antwort zurueckschicken, hoechstens 4 Runden. Claude antwortet am Ende mit JSON
+  {"produkt","hinweis","angebote":[{shop,quelle,preis,versand,lieferzeit,zustand,url,hinweis}]}.
+- Kosten je Suche = Tokens ein/aus * Modellpreis + Websuchen * 0,01 $ (Preise Stand 07.12.2026 in Config.kt:
+  Haiku 5.5 0,10/0,50 $ je 1 Mio. Tokens, ueber 100k Eingabe 0,50/2,50 $; Sonnet 5.5 2/10 $).
+- Guthaben: Nutzer traegt gekauftes Guthaben ein (Vorgabe 20 $), App zaehlt mit (ungefaehr). Kosten-Protokoll
+  (letzte 50 Suchen mit Tokens, Websuchen, Kosten) zum Gegenpruefen mit der Claude Console (Knoepfe
+  "Genau prüfen" = Abrechnung, "Verbrauch je Tag"). Echter Kontostand ist mit normalem API-Schluessel NICHT
+  abfragbar (nur Admin-Schluessel, bewusst nicht verwendet).
+- API-Schluessel nur in der App (AES-GCM, Android-Keystore). NIE ins Repo, nie in Doku/Chat.
+  Schluessel heisst in der Console "Preis-Suche" (Ablauf: nie). Console: Guthaben 20 $ gekauft 07.12.2026,
+  automatisches Aufladen AUS.
+- Teilen: Intent SEND text/plain -> Suchfeld fuellen und gleich suchen (launchMode singleTop).
+
+── Aussehen ─────────────────────────────────────────────────────
+Design "Blueprint Türkis" (Mockup vom Nutzer abgenommen 07.12.2026, Vorbild Pinterest "Project Aethereal"):
+Petrol #06262B mit Raster (BlueprintGrid.kt), Akzent Tuerkis #40E0D0 mit Leuchten, Orange #FFB38A fuer
+"teurer um". Vorgaben: Rahmen Neon-Ecken, Knoepfe Glanz. Alle anderen Designs aus Shellys waehlbar.
+Startseite: Titel, Guthaben-Zeile, Suchfeld + SUCHEN, Chips Neu/Gebraucht/Nur <Land>-Shops, Status,
+Karte BESTER GESAMTPREIS, darunter weitere Angebote (+x € teurer). Antippen = Shop oeffnen, lange = Link kopieren.
+Icon: icon/mach_icon.py (Preisschild mit €, Lupe, Petrol/Tuerkis) - Entwurf 1, noch NICHT abgenommen.
+
+── Stand ────────────────────────────────────────────────────────
+07.12.2026: Repo vom Nutzer angelegt, Build 1 (erste Fassung). NUR gebaut, NICHT am Handy getestet,
+keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
+Offen / zu pruefen am Handy:
+- Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
+- Kosten je Suche mit der Console vergleichen (Protokoll).
+- Teilen aus Amazon/Browser.
+- Icon abnehmen.
