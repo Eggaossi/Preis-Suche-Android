@@ -1,0 +1,116 @@
+package de.ossi.preissuche
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Eine geladene Seite: sichtbarer Text + Links (Text -> Adresse). */
+class Page(val name: String, val url: String, val text: String, val links: String, val error: String = "") {
+    val ok: Boolean get() = text.length > 200
+}
+
+/**
+ * Laedt die Suchseiten der Shops AUF DEM HANDY (unsichtbare WebViews, wie ein normaler Browser aus Italien)
+ * und holt den sichtbaren Text. Die Shops blockieren Abrufe von Anthropics Servern, das Handy aber nicht.
+ * Es gibt keine festen Ausleseregeln: den Text liest danach Claude (geht nicht kaputt, wenn eine Seite anders aussieht).
+ * Muss im Haupt-Thread benutzt werden; done kommt im Haupt-Thread.
+ */
+class PageFetcher(private val ctx: Context) {
+    private val handler = Handler(Looper.getMainLooper())
+    private val views = ArrayList<WebView>()
+
+    @SuppressLint("SetJavaScriptEnabled")
+    fun fetchAll(links: List<ShopLinks.Link>, done: (List<Page>) -> Unit) {
+        val results = arrayOfNulls<Page>(links.size)
+        var open = links.size
+        fun finish(i: Int, p: Page) {
+            if (results[i] != null) return
+            results[i] = p
+            open--
+            if (open == 0) {
+                destroy()
+                done(results.map { it!! })
+            }
+        }
+        links.forEachIndexed { i, l ->
+            val wv = WebView(ctx)
+            views.add(wv)
+            wv.settings.javaScriptEnabled = true
+            wv.settings.domStorageEnabled = true
+            wv.settings.loadsImagesAutomatically = false
+            wv.settings.blockNetworkImage = true
+            wv.settings.userAgentString = Config.BROWSER_UA
+            // Offscreen in Handygroesse auslegen, damit die Seite die Handy-Ansicht liefert
+            val w = (Config.PAGE_WIDTH_DP * ctx.resources.displayMetrics.density).toInt()
+            val h = (Config.PAGE_HEIGHT_DP * ctx.resources.displayMetrics.density).toInt()
+            wv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            wv.layout(0, 0, w, h)
+            var started = false
+            wv.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (started) return
+                    started = true
+                    // Seiten laden Preise oft per JavaScript nach: kurz warten, dann Text holen
+                    handler.postDelayed({ grab(view, i, l, ::finish) }, Config.PAGE_SETTLE_MS)
+                }
+            }
+            // Notbremse: nach PAGE_TIMEOUT_MS nehmen, was da ist
+            handler.postDelayed({ grab(wv, i, l, ::finish) }, Config.PAGE_TIMEOUT_MS)
+            wv.loadUrl(l.url)
+        }
+        if (links.isEmpty()) done(emptyList())
+    }
+
+    private fun grab(wv: WebView, i: Int, l: ShopLinks.Link, finish: (Int, Page) -> Unit) {
+        try {
+            wv.evaluateJavascript(JS) { raw ->
+                val p = try {
+                    // evaluateJavascript liefert den String JSON-kodiert zurueck
+                    val s = JSONArray("[$raw]").getString(0)
+                    val o = JSONObject(s)
+                    Page(l.name, l.url, o.optString("t").replace(Regex("[ \\t]+"), " ")
+                        .replace(Regex("\\n\\s*\\n+"), "\n").trim(), o.optString("a"))
+                } catch (e: Exception) {
+                    Page(l.name, l.url, "", "", "nicht lesbar")
+                }
+                finish(i, p)
+            }
+        } catch (e: Exception) {
+            finish(i, Page(l.name, l.url, "", "", e.javaClass.simpleName))
+        }
+    }
+
+    fun destroy() {
+        handler.removeCallbacksAndMessages(null)
+        views.forEach {
+            try {
+                it.stopLoading(); it.destroy()
+            } catch (_: Exception) {
+            }
+        }
+        views.clear()
+    }
+
+    companion object {
+        /** Sichtbarer Text der Seite (gekuerzt) + Links mit Text (fuer die Angebots-Adressen). */
+        private val JS = """
+(function(){
+ var t = document.body ? (document.body.innerText || document.body.textContent || '') : '';
+ var a = []; var ls = document.querySelectorAll('a[href]');
+ for (var i = 0; i < ls.length && a.length < ${Config.PAGE_MAX_LINKS}; i++) {
+  var x = ls[i]; var s = (x.innerText || '').trim().replace(/\s+/g, ' ');
+  if (s.length > 12 && s.length < 220 && x.href.indexOf('http') == 0)
+   a.push(s.substring(0, 110) + ' -> ' + x.href.split('#')[0].substring(0, 180));
+ }
+ return JSON.stringify({ t: t.substring(0, ${Config.PAGE_MAX_CHARS}), a: a.join('\n') });
+})()
+""".trimIndent()
+    }
+}

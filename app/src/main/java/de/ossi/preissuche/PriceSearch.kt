@@ -216,6 +216,82 @@ Antworte NUR mit JSON:
             json.optString("begriff_de").ifBlank { terms.termDe })
     }
 
+    /**
+     * Suchart "Handy": die Seiten hat das Handy geladen (PageFetcher), Claude liest nur den Text heraus.
+     * Keine Websuche, keine Seitenabrufe -> billig und nicht blockiert.
+     */
+    fun extract(terms: SearchTerms, pages: List<Page>, imagePrice: Double?, opt: SearchOptions,
+                startMs: Long = System.currentTimeMillis()): SearchResult {
+        val start = startMs
+        val usage = Usage()
+        pages.forEach { p ->
+            usage.note("${p.name}: " + if (p.ok) "${p.text.length} Zeichen" else "leer/blockiert ${p.error}".trim())
+        }
+        val good = pages.filter { it.ok }
+        if (good.isEmpty())
+            throw SearchException("Keine Shop-Seite ließ sich laden (Internet? Seiten blockiert?). " +
+                "Probier SELBST SCHAUEN oder die KI-Websuche in den Einstellungen.", usage)
+        val land = opt.countryName
+        val zustand = when {
+            opt.wantNew && opt.wantUsed -> "Neuware und gebrauchte Ware"
+            opt.wantUsed -> "nur gebrauchte/generalüberholte Ware"
+            else -> "nur Neuware"
+        }
+        val system = """
+Du bist ein Preisvergleichs-Assistent für einen Käufer in $land. Ich schicke dir den sichtbaren Text von
+Suchergebnis-Seiten (Preisvergleiche und Marktplätze), die mein Handy in $land geladen hat, dazu Links (Text -> Adresse).
+Lies daraus die Angebote für das gesuchte Produkt heraus, wie ein Mensch, der die Seite anschaut.
+
+REGELN:
+- Nur Angebote, die zum gesuchten Produkt passen. Kein Zubehör/Verbrauchsmaterial dafür, keine ganz anderen Produkte.
+  Ist das Produkt nur als Art bekannt (keine Marke), nimm passende Produkte dieser Art mit "aehnlich": true.
+- Zustand: $zustand. Bei eBay keine laufenden Auktionen ("Sofort-Kaufen" ist ok); "verkaeufer": gewerblich/privat wenn erkennbar.
+- Preis in Euro so wie angezeigt. "versand": Versandkosten nach $land, wenn auf der Seite steht (z.B. "spedizione gratuita" = 0,
+  "+ 4,90 € spedizione", "Versand nach Italien"); sonst null. Bei amazon.de: Lieferung nach $land nur, wenn erkennbar.
+- "url": passende Adresse aus den Links der Seite (zum Angebot); wenn keine passt, die Adresse der Suchseite.
+- "quelle": Name der Seite (z.B. Trovaprezzi, eBay.it); "shop": Händler, wenn genannt, sonst die Seite.
+- Erfinde NIE Preise oder Shops - nur was im Text steht. Lieber weniger Angebote als falsche.
+- "vertrauen": "ok" bei bekannten Shops/Marktplätzen oder Bewertungen; "pruefen" bei unbekannten Händlern.
+- Höchstens 12 Angebote, die günstigsten zuerst, je Shop/Händler nur das günstigste.
+- In "hinweis" kurz, welche Seiten nichts brauchbares hatten (z.B. Robot-Prüfung).
+
+Antworte NUR mit diesem JSON:
+{"produkt":"genauer Produktname","hinweis":"","begriff_it":"","begriff_de":"",
+ "angebote":[{"shop":"","quelle":"","preis":0,"versand":null,"lieferzeit":"","zustand":"neu","url":"","hinweis":"",
+ "vertrauen":"ok","verkaeufer":"","aehnlich":false}]}
+""".trim()
+        val sb = StringBuilder()
+        sb.append("Gesuchtes Produkt: ${terms.main}\n")
+        if (terms.itTerm.isNotBlank()) sb.append("Suchbegriff italienisch: ${terms.itTerm}\n")
+        if (terms.deTerm.isNotBlank()) sb.append("Suchbegriff deutsch: ${terms.deTerm}\n")
+        if (terms.extra.isNotBlank()) sb.append(terms.extra).append("\n")
+        good.forEach { p ->
+            sb.append("\n===== ${p.name} (${p.url}) =====\n").append(p.text)
+            if (p.links.isNotBlank()) sb.append("\n--- Links ---\n").append(p.links)
+            sb.append("\n")
+        }
+        val body = JSONObject()
+            .put("model", opt.model.id)
+            .put("max_tokens", Config.EXTRACT_MAX_TOKENS)
+            .put("system", system)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", sb.toString())))
+        val resp = post(body, opt.key, usage)
+        addUsage(resp, opt.model, usage)
+        val text = textOf(resp)
+        usage.note(String.format(java.util.Locale.GERMANY, "Auslesen: %s, %,d Tokens ein, %.3f \$",
+            resp.optString("stop_reason"), usage.inTokens, usage.cost))
+        val json = extractJson(text) ?: run {
+            usage.note("Keine Liste: " + text.takeLast(Config.DEBUG_TEXT_CHARS).ifBlank { "(kein Text)" })
+            throw SearchException("Claude hat keine lesbare Liste geschickt. Details im Kosten-Protokoll.", usage)
+        }
+        val arr = json.optJSONArray("angebote") ?: JSONArray()
+        val offers = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> Offer.from(o) } }
+            .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
+        val secs = ((System.currentTimeMillis() - start) / 1000).toInt()
+        return SearchResult(json.optString("produkt").ifBlank { terms.main }, offers, json.optString("hinweis"),
+            usage, secs, imagePrice, terms.termIt, terms.termDe)
+    }
+
     private fun search(terms: SearchTerms, opt: SearchOptions, newTools: Boolean, usage: Usage): JSONObject {
         usage.note("Werkzeuge: " + (if (newTools) "neu (mit Filterung)" else "Grundversion") + ", Modell ${opt.model.id}")
         val tools = JSONArray().put(searchTool(opt, newTools)).put(fetchTool(newTools))

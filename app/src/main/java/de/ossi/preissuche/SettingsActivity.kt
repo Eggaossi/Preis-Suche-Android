@@ -125,6 +125,13 @@ class SettingsActivity : BaseActivity() {
 
         // --- Suche ---
         section(box, "Suche")
+        box.addView(optionRow("Suchart",
+            small("Handy (neu)", prefs.searchMode == 0) { save(); prefs.searchMode = 0; recreate() },
+            small("KI-Websuche", prefs.searchMode == 1) { save(); prefs.searchMode = 1; recreate() }))
+        box.addView(label("Handy: die App lädt Trovaprezzi, Idealo, Amazon, eBay und Geizhals selbst (wie dein Browser, " +
+            "Preise und Versand für Italien), Claude liest nur die Preise heraus - ca. 1-2 Cent. " +
+            "KI-Websuche: Claude sucht selbst im Netz (Shops blockieren das oft) - ca. 7-16 Cent.", 11f, pal.muted),
+            lp(MATCH, WRAP).apply { topMargin = dp(3) })
         box.addView(optionRow("Modell", *Config.MODELS.mapIndexed { i, m ->
             small(m.label.substringBefore(" ("), i == prefs.model) { save(); prefs.model = i; recreate() }
         }.toTypedArray()))
@@ -134,6 +141,7 @@ class SettingsActivity : BaseActivity() {
         box.addView(optionRow("Lieferland", *Config.COUNTRIES.mapIndexed { i, c ->
             small(c.first, i == prefs.country) { save(); prefs.country = i; recreate() }
         }.toTypedArray()))
+        box.addView(label("Nur für KI-Websuche:", 12f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(10) })
         box.addView(optionRow("Websuchen", *Config.MAX_SEARCH_CHOICES.map { n ->
             small("max. $n", n == prefs.maxSearches) { save(); prefs.maxSearches = n; recreate() }
         }.toTypedArray()))
@@ -214,6 +222,7 @@ class SettingsActivity : BaseActivity() {
 
     private fun shortModel(id: String): String {
         if (id.startsWith("Bild+")) return "Bild Sonnet + " + shortModel(id.removePrefix("Bild+"))
+        if (id.startsWith("Handy+")) return "Seiten am Handy + " + shortModel(id.removePrefix("Handy+"))
         return Config.MODELS.firstOrNull { it.id == id }?.label?.substringBefore(" (") ?: if (id.isBlank()) "?" else id
     }
 

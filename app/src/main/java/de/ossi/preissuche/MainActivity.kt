@@ -51,6 +51,7 @@ class MainActivity : BaseActivity() {
     private var pendingImage: String? = null
     private var pendingThumb: Bitmap? = null
     private var photoUri: Uri? = null
+    private var fetcher: PageFetcher? = null
 
     private val loc = Locale.GERMANY
     private fun euro(v: Double) = String.format(loc, "%.2f €", v)
@@ -88,6 +89,7 @@ class MainActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        fetcher?.destroy()
         pool.shutdown()   // laufende Suche darf fertig werden (Kosten werden trotzdem gezaehlt)
         super.onDestroy()
     }
@@ -482,7 +484,7 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    /** Schritt 2: die eigentliche Preissuche (Haiku mit Websuche und Seitenabruf). */
+    /** Schritt 2: die eigentliche Preissuche. Vorgabe: Handy laedt die Shop-Seiten, Claude (Haiku) liest die Preise. */
     private fun runSearch(terms: SearchTerms, imagePrice: Double?, logQuery: String, fromImage: Boolean) {
         prefs.lastQuery = terms.main
         val key = prefs.apiKey
@@ -491,14 +493,35 @@ class MainActivity : BaseActivity() {
             prefs.wantNew, prefs.wantUsed, prefs.onlyLocalShops, prefs.newTools)
         searching = true
         error = null
-        setBusy(true)
         val app = Prefs(applicationContext)
-        val modelLabel = opt.model.id
+        if (prefs.searchMode == 0) {
+            setBusy(true, "LADE SHOP-SEITEN AM HANDY ...", "ca. 20 s")
+            val t0 = System.currentTimeMillis()
+            val f = PageFetcher(this)
+            fetcher = f
+            f.fetchAll(ShopLinks.forSearch(terms.termIt, terms.termDe)) { pages ->
+                fetcher = null
+                if (isDestroyed) {
+                    searching = false
+                    return@fetchAll
+                }
+                val n = pages.count { it.ok }
+                setBusy(true, "CLAUDE LIEST $n SEITEN ...", "ca. 10 s")
+                work(app, logQuery, "Handy+" + opt.model.id) { PriceSearch.extract(terms, pages, imagePrice, opt, t0) }
+            }
+        } else {
+            setBusy(true)
+            work(app, logQuery, opt.model.id) { PriceSearch.run(terms, imagePrice, opt) { app.newTools = false } }
+        }
+    }
+
+    /** Im Hintergrund suchen, Kosten immer ins Protokoll, Ergebnis anzeigen. */
+    private fun work(app: Prefs, logQuery: String, modelLabel: String, block: () -> SearchResult) {
         pool.execute {
             var res: SearchResult? = null
             var err: String? = null
             val usage: Usage = try {
-                val r = PriceSearch.run(terms, imagePrice, opt) { app.newTools = false }
+                val r = block()
                 res = r
                 r.usage
             } catch (e: SearchException) {

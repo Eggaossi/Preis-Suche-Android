@@ -89,6 +89,16 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   Funden"); (2) Kostenbremse: max. 5 Seitenabrufe a 5000 Tokens, max_tokens 8000, bis 6 Runden (pause_turn);
   (3) Ablauf je Suche (Werkzeuge, Runden mit stop_reason/Suchen/Seiten/Kosten, letzte Worte) im Kosten-Protokoll,
   Antippen = Details + Kopieren. NUR gebaut, NICHT am Handy getestet.
+07.12.2026: 1.0.7 am Handy: Rettung/Details funktionieren, Ergebnis 0 Angebote fuer 0,072 $. Hinweis von Claude:
+  ALLE Such-Links (Trovaprezzi, Idealo, Amazon, eBay, Geizhals) waren fuer web_fetch nicht abrufbar/blockiert.
+  -> Erkenntnis: Shops sperren Anthropics Server; KI-Websuche liefert nur Schnipsel ohne Preise.
+07.12.2026 Umbau Suchart "Handy" (Vorgabe, Prefs.searchMode 0): PageFetcher.kt laedt die 7 Such-URLs aus ShopLinks
+  parallel in unsichtbaren WebViews AUF DEM HANDY (Chrome-UA ohne "wv", 412 dp breit, 2,5 s nach Laden warten,
+  spaetestens 20 s), holt document.body.innerText (max 12000 Zeichen) + 60 Links (Text -> Adresse).
+  PriceSearch.extract: EIN Haiku-Aufruf ohne Werkzeuge liest daraus die Angebote (gleiches JSON) -> ca. 1-2 Cent,
+  keine festen Ausleseregeln (geht nicht kaputt bei Seitenaenderung). Kein Login noetig (oeffentliche Suchseiten).
+  KI-Websuche bleibt als Suchart 1 in den Einstellungen. Protokoll: Zeichen je Seite bzw. "leer/blockiert".
+  NUR gebaut, NICHT am Handy getestet (Amazon zeigt evtl. Robot-Pruefung).
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

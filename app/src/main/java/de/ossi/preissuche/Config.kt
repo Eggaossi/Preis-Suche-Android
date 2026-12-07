@@ -61,6 +61,22 @@ object Config {
     /** So viele Eintraege bleiben im Kosten-Protokoll. */
     const val LOG_MAX = 50
 
+    // ---------- Seiten am Handy laden (Suchart "Handy") ----------
+    /** Wie ein normales Chrome am Handy (ohne "wv", sonst sperren manche Shops). */
+    const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 14; SM-S931B) AppleWebKit/537.36 (KHTML, like Gecko) " +
+        "Chrome/131.0.0.0 Mobile Safari/537.36"
+    const val PAGE_WIDTH_DP = 412
+    const val PAGE_HEIGHT_DP = 2400
+    /** Nach dem Laden so lange warten (Preise kommen oft per JavaScript nach). */
+    const val PAGE_SETTLE_MS = 2500L
+    /** Spaetestens dann wird genommen, was da ist. */
+    const val PAGE_TIMEOUT_MS = 20_000L
+    /** Je Seite hoechstens so viel Text und Links an Claude (Kosten!). */
+    const val PAGE_MAX_CHARS = 12_000
+    const val PAGE_MAX_LINKS = 60
+    /** Auslesen der Seiten: Antwort darf lang sein (bis 12 Angebote). */
+    const val EXTRACT_MAX_TOKENS = 4000
+
     // ---------- Lieferland ----------
     /** Name fuer die Anfrage, Laendercode fuer die Websuche. */
     val COUNTRIES = listOf(

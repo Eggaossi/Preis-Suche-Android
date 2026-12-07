@@ -85,6 +85,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("wantUsed", false)
         set(v) = sp.edit().putBoolean("wantUsed", v).apply()
 
+    /** Suchart: 0 = Handy laedt die Shop-Seiten, Claude liest sie (Vorgabe); 1 = KI-Websuche (alt). */
+    var searchMode: Int
+        get() = sp.getInt("searchMode", 0).coerceIn(0, 1)
+        set(v) = sp.edit().putInt("searchMode", v).apply()
+
     /** Neue Websuche mit Filterung verwenden (wird automatisch false, wenn die API sie ablehnt). */
     var newTools: Boolean
         get() = sp.getBoolean("newTools", true)
