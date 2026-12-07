@@ -472,11 +472,12 @@ class MainActivity : BaseActivity() {
                 // Unveraendert: Begriffe aus der Erkennung (Marke + Modell bzw. Produktart je Sprache)
                 val same = name == r.name
                 val bm = listOf(r.brand, r.model).filter { it.isNotBlank() }.joinToString(" ")
+                // Geaendert oder Alternative gewaehlt: leere Begriffe -> runSearch macht kurze Begriffe daraus
                 val terms = if (same) SearchTerms(name,
-                    if (r.brand.isNotBlank() && r.model.isNotBlank()) bm else r.typeIt,
-                    if (r.brand.isNotBlank() && r.model.isNotBlank()) bm else r.typeDe,
+                    if (r.brand.isNotBlank() && r.model.isNotBlank()) bm else r.typeIt.ifBlank { name },
+                    if (r.brand.isNotBlank() && r.model.isNotBlank()) bm else r.typeDe.ifBlank { name },
                     if (r.features.isNotBlank()) "Merkmale: ${r.features}" else "")
-                else SearchTerms(name)
+                else SearchTerms(name, extra = if (r.features.isNotBlank()) "Merkmale: ${r.features}" else "")
                 clearImage()
                 runSearch(terms, r.imagePrice, "[Bild] $name", true)
             }, lp(0, WRAP, 1.3f).apply { leftMargin = dp(8) })
@@ -496,6 +497,22 @@ class MainActivity : BaseActivity() {
         searching = true
         error = null
         val app = Prefs(applicationContext)
+        if (prefs.searchMode == 0 && terms.itTerm.isBlank() && terms.deTerm.isBlank()) {
+            // Getippter Text: erst kurze Suchbegriffe (deutsch + italienisch) machen lassen
+            setBusy(true, "MACHE SUCHBEGRIFFE ...", "ca. 2 s")
+            pool.execute {
+                val (t, u) = PriceSearch.shortTerms(terms.main, key)
+                if (u.cost > 0) app.addCost(LogEntry(System.currentTimeMillis(), "[Begriffe] ${t.termDe} / ${t.termIt}",
+                    Config.MODELS[0].id, u.inTokens, u.outTokens, 0, u.cost, true))
+                handler.post {
+                    searching = false
+                    if (isDestroyed) return@post
+                    updateBalance()
+                    runSearch(SearchTerms(t.main, t.termIt, t.termDe, terms.extra), imagePrice, logQuery, fromImage)
+                }
+            }
+            return
+        }
         if (prefs.searchMode == 0) {
             setBusy(true, "LADE SHOP-SEITEN AM HANDY ...", "ca. 20 s")
             val t0 = System.currentTimeMillis()
@@ -507,7 +524,7 @@ class MainActivity : BaseActivity() {
                     searching = false
                     return@fetchAll
                 }
-                val n = pages.count { it.ok }
+                val n = pages.count { it.full }
                 setBusy(true, "CLAUDE LIEST $n SEITEN ...", "ca. 10 s")
                 work(app, logQuery, "Handy+" + opt.model.id) { PriceSearch.extract(terms, pages, imagePrice, opt, t0) }
             }

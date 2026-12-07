@@ -13,6 +13,8 @@ import org.json.JSONObject
 /** Eine geladene Seite: sichtbarer Text + Links (Text -> Adresse). */
 class Page(val name: String, val url: String, val text: String, val links: String, val error: String = "") {
     val ok: Boolean get() = text.length > 200
+    /** Echte Trefferliste (kurze Seiten sind meist Robot-Pruefung, Cookie-Abfrage oder "keine Ergebnisse"). */
+    val full: Boolean get() = text.length >= Config.PAGE_FULL_CHARS
 }
 
 /**

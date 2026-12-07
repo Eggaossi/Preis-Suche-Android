@@ -88,6 +88,13 @@ object Config {
     const val DEFAULT_REGION = "Südtirol"
 
     // ---------- Anzeige ----------
+    /** Ab so vielen Zeichen gilt eine Seite als echte Trefferliste (Haken in der Quellen-Reihe). */
+    const val PAGE_FULL_CHARS = 3000
+    /** So viel vom Anfang kurzer Seiten kommt ins Protokoll (um Robot-Pruefungen zu erkennen). */
+    const val PAGE_SNIPPET_CHARS = 150
+    /** Kurze Suchbegriffe aus getipptem Text (Haiku, sehr billig). */
+    const val TERMS_MAX_TOKENS = 200
+
     const val ZOOM_MIN = 70
     const val ZOOM_MAX = 200
     const val ZOOM_STEP = 10

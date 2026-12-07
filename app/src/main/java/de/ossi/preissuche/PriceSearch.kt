@@ -156,6 +156,35 @@ class SearchTerms(val main: String, val itTerm: String = "", val deTerm: String 
 object PriceSearch {
 
     /** Bild erkennen (Sonnet, ohne Websuche). Ergebnis zeigt die App zur Bestaetigung. */
+    /**
+     * Aus getipptem Text kurze Shop-Suchbegriffe machen (deutsch + italienisch, 1-4 Woerter, ohne Klammern).
+     * Haiku, kostet ca. 0,01 Cent. Bei Fehler: Text ohne Klammern, gekuerzt.
+     */
+    fun shortTerms(q: String, key: String): Pair<SearchTerms, Usage> {
+        val usage = Usage()
+        val fallback = q.replace(Regex("\\(.*?\\)"), " ").replace(Regex("\\s+"), " ").trim()
+            .split(" ").take(4).joinToString(" ").ifBlank { q }
+        return try {
+            val m = Config.MODELS[0]
+            val prompt = """
+Mache aus diesem Text Suchbegriffe für Online-Shops (Amazon, eBay, Preisvergleiche):
+"$q"
+Je 1-4 Wörter, keine Klammern, keine Beschreibung. Marke + Modell behalten, wenn genannt.
+Antworte NUR mit JSON: {"de":"Suchbegriff deutsch","it":"Suchbegriff italienisch"}
+""".trim()
+            val body = JSONObject().put("model", m.id).put("max_tokens", Config.TERMS_MAX_TOKENS)
+                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+            val resp = post(body, key, usage)
+            addUsage(resp, m, usage)
+            val j = extractJson(textOf(resp)) ?: JSONObject()
+            val de = j.optString("de").trim().ifBlank { fallback }
+            val it = j.optString("it").trim().ifBlank { de }
+            Pair(SearchTerms(q, it, de), usage)
+        } catch (e: Exception) {
+            Pair(SearchTerms(q, fallback, fallback), usage)
+        }
+    }
+
     fun recognize(img: String, query: String, key: String): Recognition {
         val usage = Usage()
         val m = Config.RECOGNIZE_MODEL
@@ -167,9 +196,12 @@ Erkenne es so genau wie möglich: Marke, Modell/Artikelnummer (Text auf dem Bild
 Achte auf das ganze Gerät, nicht nur auf Verbrauchsmaterial daran (z.B. Schleifklotz MIT eingespanntem Schleifpapier = Schleifklotz).
 Ist keine Marke zu sehen, beschreibe die Produktart genau, damit man es im Shop findet.
 Gib 2-3 andere Möglichkeiten an, falls du nicht sicher bist. Ein Preis auf dem Bild nur in "preis_bild".
+WICHTIG: "produkt", "art_de", "art_it" und die Alternativen sind SUCHBEGRIFFE für Shops: 1-3 Wörter, keine Klammern,
+keine Beschreibung (z.B. "wolfcraft Schleifklotz", "Schleifklotz", "tampone abrasivo"). Mit Marke/Modell: Marke + Modell.
+Die Beschreibung gehört nur in "merkmale".
 Antworte NUR mit JSON:
-{"produkt":"bester Suchname (deutsch)","marke":"","modell":"","art_de":"Suchbegriff deutsch","art_it":"Suchbegriff italienisch",
- "merkmale":"kurz","sicher":true,"alternativen":["...","..."],"preis_bild":null}
+{"produkt":"kurzer Suchname deutsch","marke":"","modell":"","art_de":"kurzer Suchbegriff deutsch","art_it":"kurzer Suchbegriff italienisch",
+ "merkmale":"kurze Beschreibung","sicher":true,"alternativen":["...","..."],"preis_bild":null}
 """.trim()
         val body = JSONObject().put("model", m.id).put("max_tokens", Config.RECOGNIZE_MAX_TOKENS)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", JSONArray()
@@ -231,7 +263,12 @@ Antworte NUR mit JSON:
         val start = startMs
         val usage = Usage()
         pages.forEach { p ->
-            usage.note("${p.name}: " + if (p.ok) "${p.text.length} Zeichen" else "leer/blockiert ${p.error}".trim())
+            usage.note("${p.name}: " + when {
+                p.full -> "${p.text.length} Zeichen"
+                p.ok -> "nur ${p.text.length} Zeichen: \"" +
+                    p.text.replace(Regex("\\s+"), " ").take(Config.PAGE_SNIPPET_CHARS) + "\""
+                else -> "leer/blockiert ${p.error}".trim()
+            })
         }
         val good = pages.filter { it.ok }
         if (good.isEmpty())
@@ -260,7 +297,8 @@ REGELN:
 - "quelle": Name der Seite (z.B. Trovaprezzi, eBay.it); "shop": Händler, wenn genannt, sonst die Seite.
 - Erfinde NIE Preise oder Shops - nur was im Text steht. Lieber weniger Angebote als falsche.
 - "vertrauen": "ok" bei bekannten Shops/Marktplätzen oder Bewertungen; "pruefen" bei unbekannten Händlern.
-- Aus JEDER Seite höchstens 3 Angebote (die günstigsten passenden), insgesamt höchstens 15 - damit alle Seiten
+- Aus JEDER Seite höchstens 3 Angebote: die 3 BILLIGSTEN passenden (Gesamtpreis mit Versand) - nicht die ersten,
+  nicht die gesponserten. Vergleiche dazu alle passenden Angebote der Seite. Insgesamt höchstens 15 - damit alle Seiten
   vorkommen (Trovaprezzi, Google Shopping, Amazon, eBay, Geizhals). "quelle" muss genau der Seitenname aus "=====" sein.
 - In "hinweis" kurz, welche Seiten nichts brauchbares hatten (z.B. Robot-Prüfung).
 
@@ -300,7 +338,7 @@ Antworte NUR mit diesem JSON:
             .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
         val secs = ((System.currentTimeMillis() - start) / 1000).toInt()
         return SearchResult(json.optString("produkt").ifBlank { terms.main }, offers, json.optString("hinweis"),
-            usage, secs, imagePrice, terms.termIt, terms.termDe, pages.map { Pair(it.name, it.ok) })
+            usage, secs, imagePrice, terms.termIt, terms.termDe, pages.map { Pair(it.name, it.full) })
     }
 
     private fun search(terms: SearchTerms, opt: SearchOptions, newTools: Boolean, usage: Usage): JSONObject {

@@ -125,6 +125,15 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   rein, Cookie-Abfrage vorab mit SOCS=CAI (= alle ablehnen) beantwortet; (3) kompaktere Angebotszeilen (kleinere
   Schrift/Abstaende, Schilder nebeneinander, max. 2 Zeilen je Text). Zoom 70-200 % gibt es schon in den Einstellungen.
   NUR gebaut, NICHT am Handy getestet (Google koennte Robot-Pruefung zeigen -> im Protokoll Zeichenzahl pruefen).
+07.12.2026: 1.0.13 am Handy GETESTET: Proxmox baute in 1 Min. Fehler gefunden (Screenshots Nutzer): bei getipptem Text
+  (auch "nochmal suchen" nach Foto) ging der GANZE deutsche Satz inkl. Klammer an alle Seiten (auch Trovaprezzi/Google
+  Italien) -> Geizhals 0 Treffer, eBay ~1000 Zeichen, Google Shopping nur 499 Zeichen; nur Amazon-Treffer, wolfcraft 4,99 fehlte.
+07.12.2026 naechster Build (3 Aenderungen, Nutzer: "ja alles baun"): (1) Kurze Suchbegriffe: Fotoerkennung liefert
+  produkt/art_de/art_it/Alternativen als 1-3 Woerter ohne Klammern; getippter Text -> PriceSearch.shortTerms (Haiku,
+  ca. 0,01 Cent, eigener Protokolleintrag "[Begriffe] de / it", Notfall: Klammern weg, max 4 Woerter); "Selbst schauen"
+  nutzt dieselben Begriffe. (2) Prompt: je Seite die 3 BILLIGSTEN passenden (nicht erste/gesponserte). (3) Page.full =
+  ab 3000 Zeichen (Config.PAGE_FULL_CHARS) -> Haken in der Quellen-Reihe; kuerzere Seiten: Protokoll zeigt
+  "nur N Zeichen: <erste 150 Zeichen>". NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).
