@@ -110,6 +110,13 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   Hinweis von Claude zugeklappt; Prompt: je Seite max. 3 Angebote, insgesamt max. 15, quelle = Seitenname;
   EXTRACT_MAX_TOKENS 12000; Einstellungen: Knopf "Protokoll kopieren" (alle Eintraege mit Details).
   NUR gebaut, NICHT am Handy getestet.
+07.12.2026: GitHub-Build hing (Lauf 10 startup_failure, Lauf 11 ewig "queued"; Minuten NICHT aufgebraucht, ca. 2,50 $
+  von ~16 $ verbraucht). -> EIGENER RUNNER AUF DEM PROXMOX eingerichtet: LXC 1020 "gh-runner" (Debian 12, 4 Kerne,
+  8 GB RAM, 40 GB, local-lvm, DHCP -> 192.168.178.140, onboot), openjdk-17-jdk-headless, Android-SDK in /opt/android-sdk
+  (platform-tools, platforms;android-35, build-tools;35.0.0), Benutzer runner, Runner in /home/runner/preis-suche,
+  Name proxmox-preis-suche, Label proxmox, Dienst actions.runner.Eggaossi-Preis-Suche-Android.proxmox-preis-suche
+  (laeuft). .env: ANDROID_HOME, ANDROID_SDK_ROOT, JAVA_HOME. build.yml: runs-on [self-hosted, proxmox] + concurrency.
+  Weitere Repos: je Repo eigener Ordner /home/runner/<kurz> + eigene Anmeldung (Konto ohne Organisation).
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

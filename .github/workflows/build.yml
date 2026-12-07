@@ -8,9 +8,15 @@ on:
 permissions:
   contents: write
 
+# Neuer Push ersetzt einen wartenden/laufenden Build
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Eigener Runner auf dem Proxmox (LXC 1020 gh-runner, Label proxmox, seit 07.12.2026)
+    runs-on: [self-hosted, proxmox]
     steps:
       - uses: actions/checkout@v4
 
