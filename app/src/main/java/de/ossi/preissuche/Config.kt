@@ -7,6 +7,11 @@ object Config {
     const val API_VERSION = "2023-06-01"
     /** Websuche: Grundversion, laeuft mit allen Modellen (ohne Code-Ausfuehrung). */
     const val WEB_SEARCH_TOOL = "web_search_20250305"
+    /** Seitenabruf: Claude oeffnet die Shopseiten und liest Preis + Versand nach Italien (nur Token-Kosten). */
+    const val WEB_FETCH_TOOL = "web_fetch_20250910"
+    const val MAX_FETCHES = 5
+    /** Pro Seite hoechstens so viele Tokens (Amazon-Seiten sind riesig). */
+    const val FETCH_MAX_TOKENS = 8000
     const val CONNECT_TIMEOUT_MS = 20_000
     /** Eine Suche mit mehreren Websuchen kann dauern. */
     const val READ_TIMEOUT_MS = 180_000
@@ -31,7 +36,7 @@ object Config {
     const val PRICE_PER_WEB_SEARCH = 0.01
 
     /** Wie viele Websuchen Claude je Preissuche hoechstens machen darf (Kosten-Bremse). */
-    const val DEFAULT_MAX_SEARCHES = 5
+    const val DEFAULT_MAX_SEARCHES = 8
     val MAX_SEARCH_CHOICES = listOf(3, 5, 8)
 
     /** Guthaben-Anzeige wird orange darunter. */

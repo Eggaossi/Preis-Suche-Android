@@ -71,8 +71,11 @@ class SearchResult(
     val hint: String,
     val usage: Usage,
     val seconds: Int,
+    /** Preis, der nur auf dem Screenshot/Foto stand (nicht im Netz bestaetigt) - nur zum Vergleich. */
+    val imagePrice: Double? = null,
 ) {
     fun toJson(): String = JSONObject().put("produkt", product).put("hinweis", hint)
+        .put("preis_bild", imagePrice ?: JSONObject.NULL)
         .put("angebote", JSONArray().apply { offers.forEach { put(it.toJson()) } })
         .put("in", usage.inTokens).put("out", usage.outTokens).put("ws", usage.webSearches).put("c", usage.cost)
         .put("s", seconds).toString()
@@ -83,7 +86,7 @@ class SearchResult(
             val a = o.optJSONArray("angebote") ?: JSONArray()
             SearchResult(o.optString("produkt"), (0 until a.length()).mapNotNull { Offer.from(a.getJSONObject(it)) },
                 o.optString("hinweis"), Usage(o.optLong("in"), o.optLong("out"), o.optInt("ws"), o.optDouble("c", 0.0)),
-                o.optInt("s"))
+                o.optInt("s"), Offer.num(o.opt("preis_bild")))
         } catch (_: Exception) {
             null
         }
@@ -124,7 +127,7 @@ object PriceSearch {
                 .put("max_tokens", Config.MAX_TOKENS)
                 .put("system", systemPrompt(opt))
                 .put("messages", messages)
-                .put("tools", JSONArray().put(tool(opt)))
+                .put("tools", JSONArray().put(tool(opt)).put(fetchTool()))
             val resp = post(body, opt.key, usage)
             addUsage(resp, opt.model, usage)
             last = resp
@@ -140,9 +143,10 @@ object PriceSearch {
             ?: throw SearchException("Claude hat keine lesbare Liste geschickt. Bitte nochmal suchen oder genauer eingeben.", usage)
         val arr = json.optJSONArray("angebote") ?: JSONArray()
         val offers = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> Offer.from(o) } }
-            .sortedBy { it.total }
+            .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
         val secs = ((System.currentTimeMillis() - start) / 1000).toInt()
-        return SearchResult(json.optString("produkt").ifBlank { query }, offers, json.optString("hinweis"), usage, secs)
+        return SearchResult(json.optString("produkt").ifBlank { query }, offers, json.optString("hinweis"), usage, secs,
+            Offer.num(json.opt("preis_bild")))
     }
 
     private fun tool(opt: SearchOptions): JSONObject {
@@ -154,6 +158,12 @@ object PriceSearch {
             .put("max_uses", opt.maxSearches)
             .put("user_location", loc)
     }
+
+    private fun fetchTool(): JSONObject = JSONObject()
+        .put("type", Config.WEB_FETCH_TOOL)
+        .put("name", "web_fetch")
+        .put("max_uses", Config.MAX_FETCHES)
+        .put("max_content_tokens", Config.FETCH_MAX_TOKENS)
 
     private fun systemPrompt(opt: SearchOptions): String {
         val land = opt.countryName
@@ -173,7 +183,13 @@ Regeln:
 - Genau dasselbe Produkt bzw. Modell. Kein Zubehör, keine anderen Sets/Varianten. Weicht ein Angebot ab (z.B. ohne Akku), schreibe das in "hinweis".
 - Zustand: $zustand.
 - $shops Nur Angebote, die nach $land liefern.
-- Preise in Euro inklusive MwSt. Versandkosten nach $land, wenn bekannt, sonst null.
+- Preise in Euro inklusive MwSt. Versandkosten nach $land sind PFLICHT für einen fairen Vergleich:
+  Öffne mit web_fetch die Angebotsseiten der günstigsten Kandidaten (zuerst die billigsten) und lies dort
+  Preis, Versandkosten nach $land und Lieferzeit ab. Bei amazon.de/amazon.at prüfe ausdrücklich, ob nach
+  $land geliefert wird und was der Versand dorthin kostet (kleine Artikel haben oft hohe Auslandsversandkosten).
+  Nur wenn die Versandkosten wirklich nicht zu finden sind: "versand": null.
+- Ein Preis, der NUR auf dem mitgeschickten Bild steht, ist KEIN Angebot. Trage ihn nur in "preis_bild" ein.
+  Jedes Angebot muss im Netz gefunden und bestätigt sein.
 - Erfinde NIE Preise, Shops oder Links. Nimm nur, was in den Suchergebnissen steht. Lieber weniger Angebote als falsche.
 - "url": die Seite des Angebots oder der Vergleichsseite aus den Suchergebnissen.
 - Bei eBay nur "Sofort-Kaufen", keine laufenden Auktionen. Gib bei eBay "verkaeufer" an: "gewerblich" oder "privat".
@@ -182,10 +198,10 @@ Regeln:
   "vertrauen": "ok" bei bekannten Shops/Marktplätzen oder Shops mit Gütesiegel (Trusted Shops, Trustpilot,
   eKomi, idealo-Bewertungen); "pruefen" bei unbekannten Shops ohne solche Hinweise. Grund kurz in "hinweis".
 - Höchstens 12 Angebote, je Shop nur das günstigste (amazon.it und amazon.de zählen als verschiedene Shops).
-- Mach nicht mehr Websuchen als nötig.
+- Mach nicht mehr Websuchen und Seitenabrufe als nötig.
 
 Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
-{"produkt":"genauer Produktname","hinweis":"kurzer Hinweis auf Deutsch oder leer",
+{"produkt":"genauer Produktname","hinweis":"kurzer Hinweis auf Deutsch oder leer","preis_bild":null,
  "angebote":[{"shop":"Shopname","quelle":"z.B. Idealo, Trovaprezzi, Geizhals oder Shop direkt",
  "preis":89.90,"versand":0,"lieferzeit":"2-3 Tage","zustand":"neu","url":"https://...","hinweis":"",
  "vertrauen":"ok","verkaeufer":""}]}
@@ -196,6 +212,7 @@ Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
         "Auf diesem Bild (Screenshot oder Foto) ist ein Produkt zu sehen. Erkenne Marke und genaues Modell " +
             "(Text auf dem Bild, Verpackung, Typenschild) und suche dann die günstigsten Angebote mit Lieferung nach " +
             "${opt.countryName}." + (if (query.isNotBlank()) "\nZusatz von mir: $query" else "") +
+            "\nSteht auf dem Bild ein Preis, trage ihn nur in \"preis_bild\" ein (nicht als Angebot)." +
             "\nWenn du das Produkt nicht sicher erkennst, schreibe das in \"hinweis\" und suche nach der besten Vermutung."
 
     private fun userPrompt(query: String, opt: SearchOptions): String =

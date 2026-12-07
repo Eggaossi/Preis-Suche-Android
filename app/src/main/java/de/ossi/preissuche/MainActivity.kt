@@ -50,6 +50,7 @@ class MainActivity : BaseActivity() {
     /** Screenshot/Foto fuer die naechste Suche (JPEG Base64) und Vorschau. */
     private var pendingImage: String? = null
     private var pendingThumb: Bitmap? = null
+    private var photoUri: Uri? = null
 
     private val loc = Locale.GERMANY
     private fun euro(v: Double) = String.format(loc, "%.2f €", v)
@@ -59,9 +60,15 @@ class MainActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         uiSig = prefs.uiSignature()
+        savedInstanceState?.getString("photoUri")?.let { photoUri = Uri.parse(it) }
         result = SearchResult.fromJson(prefs.lastResult)
         buildUi()
         handleShare(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        photoUri?.let { outState.putString("photoUri", it.toString()) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -255,7 +262,8 @@ class MainActivity : BaseActivity() {
         imageRow.removeAllViews()
         val thumb = pendingThumb
         if (pendingImage == null || thumb == null) {
-            imageRow.addView(chip("+ Screenshot / Foto", false) { pickImage() })
+            imageRow.addView(chip("Foto machen", false) { takePhoto() })
+            imageRow.addView(chip("Bild / Screenshot", false) { pickImage() }, lp(WRAP, WRAP).apply { leftMargin = dp(8) })
             return
         }
         imageRow.addView(ImageView(this).apply {
@@ -282,13 +290,36 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    /** Kamera-App oeffnen, Foto landet in cache/fotos/foto.jpg (keine Kamera-Berechtigung noetig). */
+    private fun takePhoto() {
+        try {
+            val dir = java.io.File(cacheDir, "fotos").apply { mkdirs() }
+            val file = java.io.File(dir, "foto.jpg")
+            if (file.exists()) file.delete()
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "de.ossi.preissuche.fotos", file)
+            photoUri = uri
+            val i = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, REQ_PHOTO)
+        } catch (_: Exception) {
+            toast("Kamera lässt sich nicht öffnen")
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_IMAGE && resultCode == RESULT_OK) {
+        if (resultCode != RESULT_OK) return
+        if (requestCode == REQ_IMAGE) {
             val uri = data?.data ?: return
             if (takeImage(uri)) toast("Bild übernommen - jetzt SUCHEN")
+        } else if (requestCode == REQ_PHOTO) {
+            val uri = photoUri ?: return
+            if (takeImage(uri)) toast("Foto übernommen - jetzt SUCHEN")
         }
     }
 
@@ -433,12 +464,18 @@ class MainActivity : BaseActivity() {
         if (r.product.isNotBlank()) {
             results.addView(label(r.product, 13f, pal.fg, true), lp(MATCH, WRAP).apply { topMargin = dp(12) })
         }
+        r.imagePrice?.let {
+            results.addView(label("Preis auf deinem Bild: ${euro(it)} (nicht bestätigt, nur zum Vergleich)",
+                12f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(6) })
+        }
         if (r.offers.isEmpty()) {
             results.addView(label("Keine passenden Angebote gefunden. Versuch es genauer (Marke + Modell).",
                 14f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(10) })
         } else {
             // Bester Preis = guenstigstes Angebot, das nicht als "Shop pruefen" markiert ist
-            val bestOffer = r.offers.firstOrNull { !it.doubtful } ?: r.offers.first()
+            // Bester Preis = guenstigstes Angebot mit bekanntem Versand, das nicht "Shop pruefen" ist
+            val bestOffer = r.offers.firstOrNull { !it.doubtful && it.shipping != null }
+                ?: r.offers.firstOrNull { !it.doubtful } ?: r.offers.first()
             results.addView(bestCard(bestOffer), lp(MATCH, WRAP).apply { topMargin = dp(12) })
             val rest = r.offers.filter { it !== bestOffer }
             if (rest.isNotEmpty()) {
@@ -488,7 +525,8 @@ class MainActivity : BaseActivity() {
             }
             elevation = dp(6).toFloat()
         }
-        card.addView(label("BESTER GESAMTPREIS", 10f, pal.acc).apply { letterSpacing = 0.2f })
+        card.addView(label(if (o.shipping == null) "GÜNSTIGSTER PREIS · VERSAND UNBEKANNT" else "BESTER GESAMTPREIS",
+            10f, if (o.shipping == null) pal.warn else pal.acc).apply { letterSpacing = 0.2f })
         val row = hRow()
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         left.addView(label(shopName(o), 17f, pal.fg, true))
@@ -552,6 +590,7 @@ class MainActivity : BaseActivity() {
 
     companion object {
         private const val REQ_IMAGE = 7
+        private const val REQ_PHOTO = 8
         /** Laengste Seite fuer Bilder an Claude (mehr bringt nichts, kostet nur Tokens). */
         private const val IMAGE_MAX_PX = 1568
     }

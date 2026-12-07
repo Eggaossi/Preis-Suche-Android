@@ -48,6 +48,18 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   (3) Fake-Shop-Schutz: verdaechtige Shops weglassen, Feld "vertrauen" ok/pruefen -> Schild SHOP PRÜFEN,
   BESTER GESAMTPREIS = guenstigstes Angebot ohne "pruefen". Keine Garantie (Claude prueft nur, was im Netz steht).
   Build 2 NUR gebaut, NICHT am Handy getestet.
+07.12.2026: Build 2 am Handy GETESTET mit Screenshot (wolfcraft Handschleifer, Nutzer hatte 3 Stueck fuer 14,97 €
+  auf Amazon.it gekauft): Produkt richtig erkannt, aber nur 2 Angebote, Amazon.de-Preis 3,86 € kam nur vom
+  Screenshot, Versand ueberall unbekannt -> "nicht brauchbar". Kosten 0,047 $ in 18 s.
+07.12.2026 Build 3 (Wuensche Nutzer: brauchbar nach Italien mit Transport, Foto machen):
+  (1) Preis nur vom Bild -> Feld "preis_bild", Zeile "Preis auf deinem Bild ... nur zum Vergleich", nie Angebot;
+  (2) Tool web_fetch_20250910 (max 5 Abrufe, je 8000 Tokens): Claude oeffnet Angebotsseiten, liest Preis +
+      Versand nach Italien, Amazon.de/.at Lieferung nach IT ausdruecklich pruefen; Vorgabe 8 Websuchen;
+  (3) Sortierung: bekannter Versand zuerst, BESTER GESAMTPREIS nur mit bekanntem Versand (sonst Titel
+      "GUENSTIGSTER PREIS · VERSAND UNBEKANNT" orange);
+  (4) Knopf "Foto machen" (Kamera-App per ACTION_IMAGE_CAPTURE + FileProvider de.ossi.preissuche.fotos, Cache,
+      keine Kamera-Berechtigung) neben "Bild / Screenshot".
+  Build 3 NUR gebaut, NICHT am Handy getestet. Erwartete Kosten je Suche ca. 0,08-0,12 $.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).
