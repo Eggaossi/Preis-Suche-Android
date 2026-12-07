@@ -27,6 +27,10 @@ object Config {
         Model("Sonnet 5.5 (genauer)", "claude-sonnet-5-5", 2.0, 10.0),
     )
 
+    /** Bild-Erkennung macht immer Sonnet (viel genauer bei Fotos), kurz und ohne Websuche (ca. 1 Cent). */
+    val RECOGNIZE_MODEL = Model("Sonnet 5.5", "claude-sonnet-5-5", 2.0, 10.0)
+    const val RECOGNIZE_MAX_TOKENS = 600
+
     /** Haiku: ueber 100k Tokens Eingabe je Anfrage gilt der hoehere Preis. */
     const val HAIKU_LONG_LIMIT = 100_000
     const val HAIKU_LONG_IN = 0.50
@@ -37,7 +41,7 @@ object Config {
 
     /** Wie viele Websuchen Claude je Preissuche hoechstens machen darf (Kosten-Bremse). */
     const val DEFAULT_MAX_SEARCHES = 8
-    val MAX_SEARCH_CHOICES = listOf(3, 5, 8)
+    val MAX_SEARCH_CHOICES = listOf(5, 8, 12)
 
     /** Guthaben-Anzeige wird orange darunter. */
     const val LOW_BALANCE = 2.0

@@ -71,7 +71,7 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit().putInt("country", v).apply()
 
     var maxSearches: Int
-        get() = sp.getInt("maxSearches", Config.DEFAULT_MAX_SEARCHES).coerceIn(1, 10)
+        get() = sp.getInt("maxSearches", Config.DEFAULT_MAX_SEARCHES).coerceIn(1, 15)
         set(v) = sp.edit().putInt("maxSearches", v).apply()
 
     var wantNew: Boolean

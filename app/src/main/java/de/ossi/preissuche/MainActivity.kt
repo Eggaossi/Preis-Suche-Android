@@ -134,6 +134,9 @@ class MainActivity : BaseActivity() {
             }
         }
         sRow.addView(field, lp(0, WRAP, 1f))
+        // Loeschen: Feld, Bild und Ergebnis leeren (neue Suche)
+        sRow.addView(iconButton("\u2715\uFE0E") { clearAll() }.apply { textSize = 16f * zoom },
+            lp(dp(42), dp(42)).apply { leftMargin = dp(6) })
         searchBtn = glow(button("SUCHEN", true) { startSearch() }.apply { letterSpacing = 0.1f }, 6f)
         searchBtn.background = knob(pal.acc, true, 22f)
         sRow.addView(searchBtn, lp(WRAP, WRAP).apply { leftMargin = dp(8) })
@@ -323,6 +326,19 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    private fun clearAll() {
+        if (searching) return
+        field.setText("")
+        clearImage()
+        result = null
+        error = null
+        prefs.lastQuery = ""
+        prefs.lastResult = ""
+        showResult()
+        field.requestFocus()
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0)
+    }
+
     private fun clearImage() {
         pendingImage = null
         pendingThumb = null
@@ -389,7 +405,8 @@ class MainActivity : BaseActivity() {
         error = null
         setBusy(true)
         val app = Prefs(applicationContext)
-        val modelLabel = opt.model.id
+        // Mit Bild: Erkennung lief zusaetzlich ueber Sonnet (steht so im Protokoll)
+        val modelLabel = if (img != null) "Bild+" + opt.model.id else opt.model.id
         val logQuery = if (img != null) "[Bild] $q".trim() else q
         pool.execute {
             var res: SearchResult? = null
@@ -474,7 +491,8 @@ class MainActivity : BaseActivity() {
         } else {
             // Bester Preis = guenstigstes Angebot, das nicht als "Shop pruefen" markiert ist
             // Bester Preis = guenstigstes Angebot mit bekanntem Versand, das nicht "Shop pruefen" ist
-            val bestOffer = r.offers.firstOrNull { !it.doubtful && it.shipping != null }
+            val bestOffer = r.offers.firstOrNull { !it.doubtful && it.shipping != null && !it.similar }
+                ?: r.offers.firstOrNull { !it.doubtful && it.shipping != null }
                 ?: r.offers.firstOrNull { !it.doubtful } ?: r.offers.first()
             results.addView(bestCard(bestOffer), lp(MATCH, WRAP).apply { topMargin = dp(12) })
             val rest = r.offers.filter { it !== bestOffer }
@@ -531,6 +549,7 @@ class MainActivity : BaseActivity() {
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         left.addView(label(shopName(o), 17f, pal.fg, true))
         if (o.doubtful) left.addView(checkTag(), lp(WRAP, WRAP).apply { topMargin = dp(3) })
+        if (o.similar) left.addView(similarTag(), lp(WRAP, WRAP).apply { topMargin = dp(3) })
         left.addView(label(meta(o), 11.5f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(3) })
         if (o.note.isNotBlank()) left.addView(label(o.note, 11f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(2) })
         row.addView(left, lp(0, WRAP, 1f))
@@ -555,6 +574,7 @@ class MainActivity : BaseActivity() {
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         left.addView(label(shopName(o), 14f, pal.fg, true))
         if (o.doubtful) left.addView(checkTag(), lp(WRAP, WRAP).apply { topMargin = dp(2) })
+        if (o.similar) left.addView(similarTag(), lp(WRAP, WRAP).apply { topMargin = dp(2) })
         left.addView(label(meta(o), 10.5f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(2) })
         if (o.note.isNotBlank()) left.addView(label(o.note, 10.5f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(2) })
         row.addView(left, lp(0, WRAP, 1f))
@@ -573,6 +593,13 @@ class MainActivity : BaseActivity() {
         letterSpacing = 0.1f
         setPadding(dp(6), dp(1), dp(6), dp(1))
         background = rounded(alpha(pal.warn, 0x26), alpha(pal.warn, 0xC0), 6f)
+    }
+
+    /** Schild "ÄHNLICH" (nicht genau das gesuchte Produkt). */
+    private fun similarTag(): TextView = label("ÄHNLICH", 9.5f, pal.acc, true).apply {
+        letterSpacing = 0.1f
+        setPadding(dp(6), dp(1), dp(6), dp(1))
+        background = rounded(alpha(pal.acc, 0x20), alpha(pal.acc, 0xA0), 6f)
     }
 
     private fun open(o: Offer) {

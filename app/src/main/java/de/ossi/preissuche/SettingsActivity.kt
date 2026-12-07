@@ -188,20 +188,22 @@ class SettingsActivity : BaseActivity() {
         section(box, "Über die App")
         box.addView(label("Preis-Suche fragt Claude (Anthropic) mit Websuche nach den günstigsten Angeboten: " +
             "Preisvergleiche wie Trovaprezzi, Idealo und Geizhals sowie Amazon.it/.de/.at und eBay.it/.de.\n" +
-            "• Foto machen oder Bild/Screenshot wählen: Claude erkennt das Produkt (ein Preis auf dem Bild zählt nur zum Vergleich).\n" +
+            "• Foto machen oder Bild/Screenshot wählen: Sonnet erkennt das Produkt (ca. 1 Cent), dann sucht das gewählte Modell. Ohne Marke werden ähnliche Produkte gezeigt (ÄHNLICH). Ein Preis auf dem Bild zählt nur zum Vergleich.\n" +
             "• Claude öffnet die Shopseiten und liest Preis und Versand nach Italien ab. Angebote mit unbekanntem Versand stehen unten.\n" +
             "• Fake-Shop-Schutz: verdächtige Shops lässt Claude weg, unbekannte Shops sind mit SHOP PRÜFEN markiert.\n" +
             "• Sortiert nach Gesamtpreis inklusive Versand ins Lieferland.\n" +
             "• Aus jeder App: Teilen > Preis-Suche (Text, Link oder Bild).\n" +
-            "• Antippen öffnet den Shop, lange drücken kopiert den Link.\n" +
+            "• Antippen öffnet den Shop, lange drücken kopiert den Link. Das X neben dem Suchfeld löscht die Suche.\n" +
             "• Preise ohne Gewähr: Claude liest sie aus den Suchergebnissen, vor dem Kauf im Shop prüfen.",
             12f, pal.fg), lp(MATCH, WRAP).apply { topMargin = dp(4) })
 
         setRoot(outer)
     }
 
-    private fun shortModel(id: String) = Config.MODELS.firstOrNull { it.id == id }?.label?.substringBefore(" (")
-        ?: if (id.isBlank()) "?" else id
+    private fun shortModel(id: String): String {
+        if (id.startsWith("Bild+")) return "Bild Sonnet + " + shortModel(id.removePrefix("Bild+"))
+        return Config.MODELS.firstOrNull { it.id == id }?.label?.substringBefore(" (") ?: if (id.isBlank()) "?" else id
+    }
 
     private fun small(text: String, primary: Boolean = false, onClick: () -> Unit): TextView =
         button(text, primary, onClick).apply {

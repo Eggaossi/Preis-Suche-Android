@@ -22,13 +22,15 @@ class Offer(
     val trust: String = "ok",
     /** bei eBay & Co: "gewerblich" oder "privat", sonst leer */
     val seller: String = "",
+    /** true = nicht genau das gesuchte Produkt, sondern ein aehnliches (wenn keine Marke erkannt) */
+    val similar: Boolean = false,
 ) {
     val total: Double get() = price + (shipping ?: 0.0)
     val doubtful: Boolean get() = trust.equals("pruefen", true) || trust.equals("prüfen", true)
 
     fun toJson(): JSONObject = JSONObject().put("shop", shop).put("quelle", source).put("preis", price)
         .put("versand", shipping ?: JSONObject.NULL).put("lieferzeit", delivery).put("zustand", condition)
-        .put("url", url).put("hinweis", note).put("vertrauen", trust).put("verkaeufer", seller)
+        .put("url", url).put("hinweis", note).put("vertrauen", trust).put("verkaeufer", seller).put("aehnlich", similar)
 
     companion object {
         fun from(o: JSONObject): Offer? {
@@ -45,6 +47,7 @@ class Offer(
                 note = o.optString("hinweis"),
                 trust = o.optString("vertrauen").ifBlank { "ok" },
                 seller = o.optString("verkaeufer"),
+                similar = o.optBoolean("aehnlich", false),
             )
         }
 
@@ -115,10 +118,13 @@ object PriceSearch {
     fun run(query: String, imageJpegB64: String?, opt: SearchOptions): SearchResult {
         val start = System.currentTimeMillis()
         val usage = Usage()
-        val content: Any = if (imageJpegB64 == null) userPrompt(query, opt) else JSONArray()
-            .put(JSONObject().put("type", "image").put("source", JSONObject().put("type", "base64")
-                .put("media_type", "image/jpeg").put("data", imageJpegB64)))
-            .put(JSONObject().put("type", "text").put("text", imagePrompt(query, opt)))
+        // Bild: zuerst Sonnet erkennen lassen (ohne Websuche), dann sucht Haiku nur mit Text
+        var rec: Recognition? = null
+        val content: String = if (imageJpegB64 == null) userPrompt(query, opt) else {
+            val r = recognize(imageJpegB64, query, opt.key, usage)
+            rec = r
+            recognizedPrompt(r, query, opt)
+        }
         val messages = JSONArray().put(JSONObject().put("role", "user").put("content", content))
         var last: JSONObject? = null
         for (round in 1..Config.MAX_ROUNDS) {
@@ -145,8 +151,69 @@ object PriceSearch {
         val offers = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> Offer.from(o) } }
             .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
         val secs = ((System.currentTimeMillis() - start) / 1000).toInt()
-        return SearchResult(json.optString("produkt").ifBlank { query }, offers, json.optString("hinweis"), usage, secs,
-            Offer.num(json.opt("preis_bild")))
+        val product = json.optString("produkt").ifBlank { rec?.name ?: query }
+        val hint = listOfNotNull(rec?.let { if (!it.sure) "Bild nicht eindeutig erkannt." else null },
+            json.optString("hinweis").takeIf { it.isNotBlank() }).joinToString(" ")
+        return SearchResult(product, offers, hint, usage, secs, rec?.imagePrice ?: Offer.num(json.opt("preis_bild")))
+    }
+
+    /** Was Sonnet auf dem Bild erkannt hat. */
+    class Recognition(
+        val name: String,
+        val brand: String,
+        val model: String,
+        val typeDe: String,
+        val typeIt: String,
+        val features: String,
+        val sure: Boolean,
+        val imagePrice: Double?,
+    )
+
+    private fun recognize(img: String, query: String, key: String, usage: Usage): Recognition {
+        val m = Config.RECOGNIZE_MODEL
+        val prompt = """
+Auf dem Bild (Foto oder Screenshot) ist ein Produkt, das ich günstig kaufen möchte.${if (query.isNotBlank()) "
+Zusatz von mir: $query" else ""}
+Erkenne es so genau wie möglich: Marke, Modell/Artikelnummer (Text auf dem Bild, Etikett, Verpackung, Form, typische Merkmale).
+Ist keine Marke zu sehen, beschreibe die Produktart genau (wofür, Größe/Maße geschätzt, Material, besondere Merkmale),
+damit man ähnliche Produkte findet. Ein Preis auf dem Bild nur in "preis_bild".
+Antworte NUR mit JSON:
+{"produkt":"bester Suchname","marke":"","modell":"","art_de":"Produktart auf Deutsch","art_it":"Produktart auf Italienisch",
+ "merkmale":"kurz","sicher":true,"preis_bild":null}
+""".trim()
+        val body = JSONObject().put("model", m.id).put("max_tokens", Config.RECOGNIZE_MAX_TOKENS)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", JSONArray()
+                .put(JSONObject().put("type", "image").put("source", JSONObject().put("type", "base64")
+                    .put("media_type", "image/jpeg").put("data", img)))
+                .put(JSONObject().put("type", "text").put("text", prompt)))))
+        val resp = post(body, key, usage)
+        addUsage(resp, m, usage)
+        val j = extractJson(textOf(resp)) ?: JSONObject()
+        return Recognition(
+            name = j.optString("produkt").ifBlank { query.ifBlank { "Produkt auf dem Bild" } },
+            brand = j.optString("marke"),
+            model = j.optString("modell"),
+            typeDe = j.optString("art_de"),
+            typeIt = j.optString("art_it"),
+            features = j.optString("merkmale"),
+            sure = j.optBoolean("sicher", false),
+            imagePrice = Offer.num(j.opt("preis_bild")),
+        )
+    }
+
+    private fun recognizedPrompt(r: Recognition, query: String, opt: SearchOptions): String {
+        val sb = StringBuilder("Produkt (von einem Foto erkannt): ${r.name}\n")
+        if (r.brand.isNotBlank()) sb.append("Marke: ${r.brand}\n")
+        if (r.model.isNotBlank()) sb.append("Modell/Artikelnummer: ${r.model}\n")
+        if (r.typeDe.isNotBlank()) sb.append("Produktart deutsch: ${r.typeDe}\n")
+        if (r.typeIt.isNotBlank()) sb.append("Produktart italienisch: ${r.typeIt}\n")
+        if (r.features.isNotBlank()) sb.append("Merkmale: ${r.features}\n")
+        if (query.isNotBlank()) sb.append("Zusatz von mir: $query\n")
+        sb.append("\nSuche die günstigsten Angebote mit Lieferung nach ${opt.countryName}.")
+        if (r.brand.isBlank() || r.model.isBlank() || !r.sure)
+            sb.append(" Marke/Modell sind nicht sicher bekannt: suche nach der Produktart und zeige die günstigsten " +
+                "passenden Produkte mit \"aehnlich\": true.")
+        return sb.toString()
     }
 
     private fun tool(opt: SearchOptions): JSONObject {
@@ -177,10 +244,16 @@ object PriceSearch {
 Du bist ein Preisvergleichs-Assistent für einen Käufer in $land.
 Suche mit der Websuche aktuelle Angebote für das genannte Produkt. Nutze Preisvergleichsseiten
 (z.B. trovaprezzi.it, idealo.it, idealo.de, geizhals.at, geizhals.de, google shopping) und große Shops.
-Prüfe immer auch amazon.it, amazon.de, amazon.at, ebay.it und ebay.de - Amazon.de ist mit Versand oft billiger als Amazon.it.
+SUCHBEGRIFFE: Suche mit Marke + Modellnummer UND mit dem Produktnamen in der jeweiligen Landessprache:
+italienisch für .it-Seiten (z.B. "levigatrice manuale wolfcraft 2891000"), deutsch für .de/.at-Seiten.
+Mache immer auch gezielte Suchen nur auf den Marktplätzen, z.B. "<Begriff italienisch> site:amazon.it",
+"<Begriff deutsch> site:amazon.de", "<Begriff italienisch> site:ebay.it", "<Begriff deutsch> site:ebay.de".
+Amazon.de ist mit Versand oft billiger als Amazon.it.
 
 Regeln:
 - Genau dasselbe Produkt bzw. Modell. Kein Zubehör, keine anderen Sets/Varianten. Weicht ein Angebot ab (z.B. ohne Akku), schreibe das in "hinweis".
+- Ist keine Marke/kein Modell bekannt: NICHT aufgeben, sondern nach der Produktart suchen (deutsch und italienisch)
+  und die günstigsten passenden Produkte mit "aehnlich": true liefern. Bei genau passenden Angeboten "aehnlich": false.
 - Zustand: $zustand.
 - $shops Nur Angebote, die nach $land liefern.
 - Preise in Euro inklusive MwSt. Versandkosten nach $land sind PFLICHT für einen fairen Vergleich:
@@ -204,7 +277,7 @@ Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
 {"produkt":"genauer Produktname","hinweis":"kurzer Hinweis auf Deutsch oder leer","preis_bild":null,
  "angebote":[{"shop":"Shopname","quelle":"z.B. Idealo, Trovaprezzi, Geizhals oder Shop direkt",
  "preis":89.90,"versand":0,"lieferzeit":"2-3 Tage","zustand":"neu","url":"https://...","hinweis":"",
- "vertrauen":"ok","verkaeufer":""}]}
+ "vertrauen":"ok","verkaeufer":"","aehnlich":false}]}
 """.trim()
     }
 

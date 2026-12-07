@@ -60,6 +60,15 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   (4) Knopf "Foto machen" (Kamera-App per ACTION_IMAGE_CAPTURE + FileProvider de.ossi.preissuche.fotos, Cache,
       keine Kamera-Berechtigung) neben "Bild / Screenshot".
   Build 3 NUR gebaut, NICHT am Handy getestet. Erwartete Kosten je Suche ca. 0,08-0,12 $.
+07.12.2026: Build 3 am Handy: Foto vom Handschleifer (mit Schleifband) -> Haiku erkannte nur "Schleifband",
+  suchte gar nicht (5 s, 0,001 $). Nutzer wuenscht Loeschen-Knopf ("das sind Standards").
+07.12.2026 Build 4 (5 Aenderungen): (1) Suchbegriffe Marke+Modell UND Landessprache (italienisch fuer .it,
+  deutsch fuer .de/.at); (2) gezielte Suchen site:amazon.it/.de, site:ebay.it/.de; (3) Knopf X neben dem
+  Suchfeld loescht Feld, Bild und Ergebnis; (4) Bild-Erkennung immer mit Sonnet 5.5 (Config.RECOGNIZE_MODEL,
+  ohne Websuche, ca. 1 Cent), danach sucht das gewaehlte Modell nur mit Text (Log "Bild Sonnet + Haiku");
+  (5) ohne Marke/Modell nicht aufgeben: Suche nach Produktart, Angebote "aehnlich": true -> Schild AEHNLICH,
+  BESTER GESAMTPREIS bevorzugt genau passende. Websuchen-Auswahl jetzt 5/8/12 (Vorgabe 8).
+  Build 4 NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).
