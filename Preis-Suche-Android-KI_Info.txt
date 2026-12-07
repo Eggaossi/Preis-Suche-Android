@@ -149,6 +149,23 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   Leroy Merlin.it /search?q= (im Cloud-Browser Trefferliste mit Preisen GESEHEN), AliExpress it.aliexpress.com/w/
   wholesale-<wort-wort>.html (nicht pruefbar). AliExpress: "lange Lieferung" im Hinweis. Seiten mit Robot-Sperre
   nach dem Handy-Test wieder raus. NUR gebaut, NICHT am Handy getestet.
+07.12.2026: 1.0.15 am Handy GETESTET = SCHLECHTER: nur 3 Angebote (wolfcraft 4,99 fehlte). Antwort begann sofort mit JSON,
+  lief trotzdem bei 12000 Tokens ueber -> Ursache vermutlich lange/kaputte Link-Adressen im JSON. Trovaprezzi 1251 Zeichen
+  (Begriff "blocchetto per levigatura a mano" ohne Treffer - Begriffe schwanken), ManoMano Cloudflare-Sperre, AliExpress
+  sprang in die App (aliexpress://... "Webseite nicht verfuegbar"), Leroy Merlin 1804 Zeichen.
+  Nutzer: ManoMano ist der Billige; Cyberport (auch .it) und asgoodasnew = dort viele PCs/Handys gekauft, top Preise.
+07.12.2026 Version 1.0.16 (Nutzer: Plan bestaetigt, Cyberport dazu):
+  (1) Links NUMMERIERT: Prompt zeigt "[17] Linktext", Claude liefert "link": 17, App setzt Adresse ein (linkUrls, sonst
+      Suchseite der Quelle). JS holt Adressen bis 800 Zeichen (gehen nicht mehr an Claude). Bei max_tokens Protokoll
+      "Antwort endet: <200 Zeichen>".
+  (2) Produktart: shortTerms und recognize liefern "art" (werkzeug/technik/pc/sonst) + GAENGIGSTER Shop-Begriff.
+      Seiten (ShopLinks.forSearch): immer Trovaprezzi, Amazon.it/.de, eBay.it/.de, Geizhals, AliExpress;
+      werkzeug/sonst + Leroy Merlin.it; technik + Cyberport; pc + Cyberport + asgoodasnew. Protokoll "[Begriffe] de / it · Art".
+  (3) PageFetcher: nur http(s) laden (shouldOverrideUrlLoading) -> kein Sprung in die AliExpress-App.
+  SELBST SCHAUEN: alle Seiten inkl. Google Shopping, ManoMano.it, Conrad.it (beide Cloudflare im Cloud-Browser).
+  Such-Adressen: asgoodasnew.de/index.php?cl=search&searchparam= (im Cloud-Browser 42 Treffer GESEHEN);
+  Cyberport cyberport.de/tools/search-results.html?q= (in der KI-Umgebung gesperrt, NICHT geprueft; .it-Adresse unbekannt).
+  NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

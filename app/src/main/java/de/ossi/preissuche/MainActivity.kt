@@ -476,7 +476,7 @@ class MainActivity : BaseActivity() {
                 val terms = if (same) SearchTerms(name,
                     if (r.brand.isNotBlank() && r.model.isNotBlank()) bm else r.typeIt.ifBlank { name },
                     if (r.brand.isNotBlank() && r.model.isNotBlank()) bm else r.typeDe.ifBlank { name },
-                    if (r.features.isNotBlank()) "Merkmale: ${r.features}" else "")
+                    if (r.features.isNotBlank()) "Merkmale: ${r.features}" else "", r.kind)
                 else SearchTerms(name, extra = if (r.features.isNotBlank()) "Merkmale: ${r.features}" else "")
                 clearImage()
                 runSearch(terms, r.imagePrice, "[Bild] $name", true)
@@ -502,13 +502,13 @@ class MainActivity : BaseActivity() {
             setBusy(true, "MACHE SUCHBEGRIFFE ...", "ca. 2 s")
             pool.execute {
                 val (t, u) = PriceSearch.shortTerms(terms.main, key)
-                if (u.cost > 0) app.addCost(LogEntry(System.currentTimeMillis(), "[Begriffe] ${t.termDe} / ${t.termIt}",
+                if (u.cost > 0) app.addCost(LogEntry(System.currentTimeMillis(), "[Begriffe] ${t.termDe} / ${t.termIt} · ${ShopLinks.kindName(t.kind)}",
                     Config.MODELS[0].id, u.inTokens, u.outTokens, 0, u.cost, true))
                 handler.post {
                     searching = false
                     if (isDestroyed) return@post
                     updateBalance()
-                    runSearch(SearchTerms(t.main, t.termIt, t.termDe, terms.extra), imagePrice, logQuery, fromImage)
+                    runSearch(SearchTerms(t.main, t.termIt, t.termDe, terms.extra, t.kind), imagePrice, logQuery, fromImage)
                 }
             }
             return
@@ -518,7 +518,7 @@ class MainActivity : BaseActivity() {
             val t0 = System.currentTimeMillis()
             val f = PageFetcher(this)
             fetcher = f
-            f.fetchAll(ShopLinks.forSearch(terms.termIt, terms.termDe)) { pages ->
+            f.fetchAll(ShopLinks.forSearch(terms.termIt, terms.termDe, terms.kind)) { pages ->
                 fetcher = null
                 if (isDestroyed) {
                     searching = false
@@ -572,7 +572,7 @@ class MainActivity : BaseActivity() {
         dialogBox("Selbst schauen") { d, box ->
             box.addView(label("Öffnet die Suche direkt im Shop:\n$tIt" + (if (tDe != tIt) "\n$tDe" else ""), 12f, pal.muted),
                 lp(MATCH, WRAP).apply { topMargin = dp(6) })
-            ShopLinks.forSearch(tIt, tDe, auto = false).forEach { l ->
+            ShopLinks.forSearch(tIt, tDe, "alle", auto = false).forEach { l ->
                 box.addView(button(l.name) { d.dismiss(); openUrl(l.url) }, lp(MATCH, WRAP).apply { topMargin = dp(6) })
             }
         }

@@ -144,10 +144,14 @@ class Recognition(
     /** 2-3 andere Moeglichkeiten, wenn unsicher */
     val alternatives: List<String>,
     val usage: Usage,
+    /** Produktart: werkzeug, technik, pc, sonst */
+    val kind: String = "",
 )
 
 /** Suchbegriffe fuer eine Suche (aus Eingabe oder bestaetigter Bild-Erkennung). */
-class SearchTerms(val main: String, val itTerm: String = "", val deTerm: String = "", val extra: String = "") {
+/** kind = Produktart fuer die Seitenauswahl: werkzeug, technik, pc, sonst (leer = sonst). */
+class SearchTerms(val main: String, val itTerm: String = "", val deTerm: String = "", val extra: String = "",
+                  val kind: String = "") {
     val termIt: String get() = itTerm.ifBlank { main }
     val termDe: String get() = deTerm.ifBlank { main }
 }
@@ -170,7 +174,11 @@ object PriceSearch {
 Mache aus diesem Text Suchbegriffe für Online-Shops (Amazon, eBay, Preisvergleiche):
 "$q"
 Je 1-4 Wörter, keine Klammern, keine Beschreibung. Marke + Modell behalten, wenn genannt.
-Antworte NUR mit JSON: {"de":"Suchbegriff deutsch","it":"Suchbegriff italienisch"}
+Nimm jeweils den GÄNGIGSTEN Begriff, unter dem Shops das Produkt verkaufen (wie in den Produkttiteln bei Amazon.it
+bzw. Amazon.de), keinen umschreibenden oder erfundenen Ausdruck.
+"art": werkzeug (Werkzeug, Heimwerken, Haushalt, Garten), technik (Elektronik, Elektro, Haushaltsgeraete, Kamera),
+pc (Computer, Notebook, PC-Teile, Handy, Tablet, Smartwatch) oder sonst.
+Antworte NUR mit JSON: {"de":"Suchbegriff deutsch","it":"Suchbegriff italienisch","art":"werkzeug"}
 """.trim()
             val body = JSONObject().put("model", m.id).put("max_tokens", Config.TERMS_MAX_TOKENS)
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
@@ -179,7 +187,7 @@ Antworte NUR mit JSON: {"de":"Suchbegriff deutsch","it":"Suchbegriff italienisch
             val j = extractJson(textOf(resp)) ?: JSONObject()
             val de = j.optString("de").trim().ifBlank { fallback }
             val it = j.optString("it").trim().ifBlank { de }
-            Pair(SearchTerms(q, it, de), usage)
+            Pair(SearchTerms(q, it, de, kind = j.optString("art").trim().lowercase()), usage)
         } catch (e: Exception) {
             Pair(SearchTerms(q, fallback, fallback), usage)
         }
@@ -198,10 +206,12 @@ Ist keine Marke zu sehen, beschreibe die Produktart genau, damit man es im Shop 
 Gib 2-3 andere Möglichkeiten an, falls du nicht sicher bist. Ein Preis auf dem Bild nur in "preis_bild".
 WICHTIG: "produkt", "art_de", "art_it" und die Alternativen sind SUCHBEGRIFFE für Shops: 1-3 Wörter, keine Klammern,
 keine Beschreibung (z.B. "wolfcraft Schleifklotz", "Schleifklotz", "tampone abrasivo"). Mit Marke/Modell: Marke + Modell.
-Die Beschreibung gehört nur in "merkmale".
+Die Beschreibung gehört nur in "merkmale". "art_de"/"art_it": der GÄNGIGSTE Begriff, unter dem Shops es verkaufen.
+"art": werkzeug (Werkzeug, Heimwerken, Haushalt, Garten), technik (Elektronik, Elektro, Haushaltsgeraete, Kamera),
+pc (Computer, Notebook, PC-Teile, Handy, Tablet, Smartwatch) oder sonst.
 Antworte NUR mit JSON:
 {"produkt":"kurzer Suchname deutsch","marke":"","modell":"","art_de":"kurzer Suchbegriff deutsch","art_it":"kurzer Suchbegriff italienisch",
- "merkmale":"kurze Beschreibung","sicher":true,"alternativen":["...","..."],"preis_bild":null}
+ "art":"werkzeug","merkmale":"kurze Beschreibung","sicher":true,"alternativen":["...","..."],"preis_bild":null}
 """.trim()
         val body = JSONObject().put("model", m.id).put("max_tokens", Config.RECOGNIZE_MAX_TOKENS)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", JSONArray()
@@ -224,6 +234,7 @@ Antworte NUR mit JSON:
             imagePrice = Offer.num(j.opt("preis_bild")),
             alternatives = alts.take(3),
             usage = usage,
+            kind = j.optString("art").trim().lowercase(),
         )
     }
 
@@ -282,7 +293,8 @@ Antworte NUR mit JSON:
         }
         val system = """
 Du bist ein Preisvergleichs-Assistent für einen Käufer in $land. Ich schicke dir den sichtbaren Text von
-Suchergebnis-Seiten (Preisvergleiche und Marktplätze), die mein Handy in $land geladen hat, dazu Links (Text -> Adresse).
+Suchergebnis-Seiten (Preisvergleiche und Marktplätze), die mein Handy in $land geladen hat, dazu nummerierte Links
+("[17] Linktext").
 Lies daraus die Angebote für das gesuchte Produkt heraus, wie ein Mensch, der die Seite anschaut.
 
 REGELN:
@@ -291,8 +303,7 @@ REGELN:
 - Zustand: $zustand. Bei eBay keine laufenden Auktionen ("Sofort-Kaufen" ist ok); "verkaeufer": gewerblich/privat wenn erkennbar.
 - Preis in Euro so wie angezeigt. "versand": Versandkosten nach $land, wenn auf der Seite steht (z.B. "spedizione gratuita" = 0,
   "+ 4,90 € spedizione", "Versand nach Italien"); sonst null. Bei amazon.de: Lieferung nach $land nur, wenn erkennbar.
-- "url": passende Adresse aus den Links der Seite (zum Angebot), KURZ: ohne Tracking-Teile (alles nach "?" weglassen,
-  ausser bei Trovaprezzi/Google-Weiterleitungen). Wenn keine passt, die Adresse der Suchseite.
+- "link": NUR die Nummer des passenden Links zum Angebot (z.B. 17), KEINE Adresse schreiben. Passt keiner: 0.
 - Halte alles knapp: "hinweis" je Angebot hoechstens 8 Woerter, oft leer. Keine Erklaerungen ausserhalb des JSON.
 - "quelle": Name der Seite (z.B. Trovaprezzi, eBay.it); "shop": Händler, wenn genannt, sonst die Seite.
 - Erfinde NIE Preise oder Shops - nur was im Text steht. Lieber weniger Angebote als falsche.
@@ -307,7 +318,7 @@ REGELN:
 
 Antworte NUR mit diesem JSON, beginne sofort mit {:
 {"produkt":"genauer Produktname","hinweis":"","begriff_it":"","begriff_de":"",
- "angebote":[{"shop":"","quelle":"","preis":0,"versand":null,"lieferzeit":"","zustand":"neu","url":"","hinweis":"",
+ "angebote":[{"shop":"","quelle":"","preis":0,"versand":null,"lieferzeit":"","zustand":"neu","link":0,"hinweis":"",
  "vertrauen":"ok","verkaeufer":"","aehnlich":false}]}
 """.trim()
         val sb = StringBuilder()
@@ -315,9 +326,26 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
         if (terms.itTerm.isNotBlank()) sb.append("Suchbegriff italienisch: ${terms.itTerm}\n")
         if (terms.deTerm.isNotBlank()) sb.append("Suchbegriff deutsch: ${terms.deTerm}\n")
         if (terms.extra.isNotBlank()) sb.append(terms.extra).append("\n")
+        // Links nummerieren: Claude schreibt nur die Nummer, die App setzt die Adresse ein (spart Tokens,
+        // keine langen/kaputten Adressen mehr - 1.0.15 lief bei max_tokens ueber)
+        val linkUrls = HashMap<Int, String>()
+        val pageUrls = HashMap<String, String>()
+        var nr = 0
         good.forEach { p ->
-            sb.append("\n===== ${p.name} (${p.url}) =====\n").append(p.text)
-            if (p.links.isNotBlank()) sb.append("\n--- Links ---\n").append(p.links)
+            pageUrls[p.name] = p.url
+            sb.append("\n===== ${p.name} =====\n").append(p.text)
+            val lines = p.links.lines().mapNotNull { ln ->
+                val k = ln.lastIndexOf(" -> ")
+                if (k <= 0) null else Pair(ln.substring(0, k).trim(), ln.substring(k + 4).trim())
+            }.filter { it.second.startsWith("http") }
+            if (lines.isNotEmpty()) {
+                sb.append("\n--- Links ---\n")
+                lines.forEach { (txt, u) ->
+                    nr++
+                    linkUrls[nr] = u
+                    sb.append("[").append(nr).append("] ").append(txt).append("\n")
+                }
+            }
             sb.append("\n")
         }
         val body = JSONObject()
@@ -337,9 +365,17 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
             usage.note("Keine Liste: " + text.takeLast(Config.DEBUG_TEXT_CHARS).ifBlank { "(kein Text)" })
             throw SearchException("Claude hat keine lesbare Liste geschickt. Details im Kosten-Protokoll.", usage)
         }
+        if (resp.optString("stop_reason") == "max_tokens")
+            usage.note("Antwort endet: \"" + text.replace(Regex("\\s+"), " ").takeLast(Config.ANSWER_START_CHARS) + "\"")
         val arr = json.optJSONArray("angebote") ?: JSONArray()
-        val offers = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> Offer.from(o) } }
-            .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
+        val offers = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o ->
+            // Link-Nummer -> Adresse (sonst Suchseite der Quelle)
+            if (o.optString("url").isBlank()) {
+                val n = o.optInt("link", 0)
+                o.put("url", linkUrls[n] ?: pageUrls[o.optString("quelle")] ?: "")
+            }
+            Offer.from(o)
+        } }.sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
         val secs = ((System.currentTimeMillis() - start) / 1000).toInt()
         return SearchResult(json.optString("produkt").ifBlank { terms.main }, offers, json.optString("hinweis"),
             usage, secs, imagePrice, terms.termIt, terms.termDe, pages.map { Pair(it.name, it.full) })
@@ -494,7 +530,7 @@ Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
         if (t.deTerm.isNotBlank()) sb.append("Suchbegriff deutsch: ${t.deTerm}\n")
         if (t.extra.isNotBlank()) sb.append(t.extra).append('\n')
         sb.append("\nSuche die günstigsten Angebote mit Lieferung nach ${opt.countryName}.\n\nSuch-Links zum Öffnen:\n")
-        ShopLinks.forSearch(t.termIt, t.termDe).forEach { sb.append("- ${it.name}: ${it.url}\n") }
+        ShopLinks.forSearch(t.termIt, t.termDe, t.kind).forEach { sb.append("- ${it.name}: ${it.url}\n") }
         return sb.toString()
     }
 
