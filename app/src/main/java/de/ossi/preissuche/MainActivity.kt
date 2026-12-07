@@ -509,8 +509,9 @@ class MainActivity : BaseActivity() {
                 Usage()
             }
             // Kosten immer zaehlen, auch bei Fehler (Claude hat dann trotzdem gearbeitet)
+            val info = usage.debug.toString() + (err?.let { "\nFehler: $it" } ?: "")
             app.addCost(LogEntry(System.currentTimeMillis(), logQuery, modelLabel, usage.inTokens, usage.outTokens,
-                usage.webSearches, usage.cost, res != null))
+                usage.webSearches, usage.cost, res != null, info.trim()))
             res?.let { app.lastResult = it.toJson() }
             handler.post {
                 searching = false

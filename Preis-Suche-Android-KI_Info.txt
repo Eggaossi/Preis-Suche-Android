@@ -83,6 +83,12 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
       Nutzer-Nachricht/Suchergebnissen). Claude liefert begriff_it/begriff_de.
   (3) Knopf SELBST SCHAUEN unter dem Ergebnis: dieselben Such-Links im Browser (kostenlos).
   Suchmodell bleibt Haiku. = Version 1.0.6, NUR gebaut, NICHT am Handy getestet.
+07.12.2026: 1.0.6 am Handy: Rueckfrage kam, Nutzer waehlte Vorschlag "Handschleifer / Schleif...", Suche kostete
+  0,161 $ und endete mit "keine lesbare Liste" (Grund unbekannt, nichts gespeichert).
+07.12.2026 naechster Build: (1) Rettung: ohne JSON eine Nachfrage mit tool_choice none ("nur JSON mit bisherigen
+  Funden"); (2) Kostenbremse: max. 5 Seitenabrufe a 5000 Tokens, max_tokens 8000, bis 6 Runden (pause_turn);
+  (3) Ablauf je Suche (Werkzeuge, Runden mit stop_reason/Suchen/Seiten/Kosten, letzte Worte) im Kosten-Protokoll,
+  Antippen = Details + Kopieren. NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

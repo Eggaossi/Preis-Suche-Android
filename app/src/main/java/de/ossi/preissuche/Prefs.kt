@@ -22,14 +22,17 @@ class LogEntry(
     val webSearches: Int,
     val cost: Double,
     val ok: Boolean,
+    /** Ablauf/Fehler-Details (Runden, Abbruchgrund, letzte Worte) */
+    val info: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("t", time).put("q", query).put("m", model).put("in", inTokens).put("out", outTokens)
-        .put("ws", webSearches).put("c", cost).put("ok", ok)
+        .put("ws", webSearches).put("c", cost).put("ok", ok).put("i", info)
 
     companion object {
         fun from(o: JSONObject) = LogEntry(o.optLong("t"), o.optString("q"), o.optString("m"),
-            o.optLong("in"), o.optLong("out"), o.optInt("ws"), o.optDouble("c", 0.0), o.optBoolean("ok", true))
+            o.optLong("in"), o.optLong("out"), o.optInt("ws"), o.optDouble("c", 0.0), o.optBoolean("ok", true),
+            o.optString("i"))
     }
 }
 

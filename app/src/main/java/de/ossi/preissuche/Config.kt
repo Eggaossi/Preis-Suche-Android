@@ -13,15 +13,15 @@ object Config {
      *  Lehnt die API sie ab (400), schaltet die App selbst auf die Grundversion um (Prefs.newTools). */
     const val WEB_SEARCH_TOOL_NEW = "web_search_20260318"
     const val WEB_FETCH_TOOL_NEW = "web_fetch_20260318"
-    const val MAX_FETCHES = 8
+    const val MAX_FETCHES = 5
     /** Pro Seite hoechstens so viele Tokens (Amazon-Seiten sind riesig). */
-    const val FETCH_MAX_TOKENS = 10000
+    const val FETCH_MAX_TOKENS = 5000
     const val CONNECT_TIMEOUT_MS = 20_000
     /** Eine Suche mit mehreren Websuchen kann dauern. */
     const val READ_TIMEOUT_MS = 180_000
-    const val MAX_TOKENS = 4096
+    const val MAX_TOKENS = 8000
     /** Bei "pause_turn" so oft weiterfragen. */
-    const val MAX_ROUNDS = 4
+    const val MAX_ROUNDS = 6
 
     /** Modelle zur Auswahl (Name, Modell-ID, Preis in $ je 1 Mio. Tokens Eingabe / Ausgabe). Stand Preise 07.12.2026. */
     class Model(val label: String, val id: String, val inPerM: Double, val outPerM: Double)
@@ -54,6 +54,9 @@ object Config {
     /** Abrechnung zum Gegenpruefen. */
     const val BILLING_URL = "https://platform.claude.com/settings/billing"
     const val USAGE_URL = "https://platform.claude.com/usage"
+
+    /** So viele Zeichen von Claudes letzter Antwort kommen ins Protokoll (Fehlersuche). */
+    const val DEBUG_TEXT_CHARS = 400
 
     /** So viele Eintraege bleiben im Kosten-Protokoll. */
     const val LOG_MAX = 50

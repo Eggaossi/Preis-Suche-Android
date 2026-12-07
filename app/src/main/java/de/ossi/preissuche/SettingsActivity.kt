@@ -98,6 +98,11 @@ class SettingsActivity : BaseActivity() {
                 card.addView(r1)
                 card.addView(label("${shortModel(e.model)} · ein ${tokens(e.inTokens)} / aus ${tokens(e.outTokens)} Tokens · " +
                     "${e.webSearches} Websuchen" + (if (e.ok) "" else " · Fehler"), 10.5f, pal.muted))
+                if (e.info.isNotBlank()) {
+                    card.addView(label("Antippen für Details", 10f, alpha(pal.acc, 0xC0)))
+                    card.isClickable = true
+                    card.setOnClickListener { showInfo(e) }
+                }
                 box.addView(card, lp(MATCH, WRAP).apply { topMargin = dp(5) })
             }
             box.addView(small("Protokoll leeren") { confirmClear() }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
@@ -260,6 +265,20 @@ class SettingsActivity : BaseActivity() {
         prefs.setBalance(v)
         toast("Guthaben ${dollar(v)} eingetragen")
         recreate()
+    }
+
+    /** Ablauf einer Suche anzeigen (zum Abfotografieren fuer die Fehlersuche). */
+    private fun showInfo(e: LogEntry) {
+        dialogBox("Details der Suche") { d, box ->
+            box.addView(label(e.query.take(80), 13f, pal.fg, true), lp(MATCH, WRAP).apply { topMargin = dp(6) })
+            val sc = ScrollView(this)
+            sc.addView(label(e.info, 12f, pal.muted).apply { setTextIsSelectable(true) })
+            box.addView(sc, lp(MATCH, dp(320)).apply { topMargin = dp(6) })
+            val r = hRow()
+            r.addView(button("Kopieren") { copy(e.query + "\n" + e.info, "Details") }, lp(0, WRAP, 1f))
+            r.addView(button("Schließen", true) { d.dismiss() }, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+            box.addView(r, lp(MATCH, WRAP).apply { topMargin = dp(10) })
+        }
     }
 
     private fun confirmClear() {

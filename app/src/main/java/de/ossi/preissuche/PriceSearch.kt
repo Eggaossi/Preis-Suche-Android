@@ -66,7 +66,15 @@ class Offer(
 }
 
 /** Verbrauch einer Preissuche (zum Gegenpruefen). */
-class Usage(var inTokens: Long = 0, var outTokens: Long = 0, var webSearches: Int = 0, var cost: Double = 0.0)
+class Usage(var inTokens: Long = 0, var outTokens: Long = 0, var webSearches: Int = 0, var cost: Double = 0.0) {
+    /** Ablauf der Suche fuer das Protokoll (Runden, Abbruchgrund, letzte Worte von Claude). */
+    val debug = StringBuilder()
+
+    fun note(s: String) {
+        if (debug.isNotEmpty()) debug.append('\n')
+        debug.append(s)
+    }
+}
 
 class SearchResult(
     val product: String,
@@ -193,6 +201,7 @@ Antworte NUR mit JSON:
             search(terms, opt, newTools, usage)
         } catch (e: SearchException) {
             if (newTools && e.code == 400) {
+                usage.note("Neue Werkzeuge abgelehnt: ${e.message} -> Grundversion")
                 newTools = false
                 onFallback()
                 search(terms, opt, false, usage)
@@ -208,27 +217,83 @@ Antworte NUR mit JSON:
     }
 
     private fun search(terms: SearchTerms, opt: SearchOptions, newTools: Boolean, usage: Usage): JSONObject {
+        usage.note("Werkzeuge: " + (if (newTools) "neu (mit Filterung)" else "Grundversion") + ", Modell ${opt.model.id}")
+        val tools = JSONArray().put(searchTool(opt, newTools)).put(fetchTool(newTools))
         val messages = JSONArray().put(JSONObject().put("role", "user").put("content", userPrompt(terms, opt)))
         var last: JSONObject? = null
-        for (round in 1..Config.MAX_ROUNDS) {
+        var rounds = 0
+        while (rounds < Config.MAX_ROUNDS) {
+            rounds++
             val body = JSONObject()
                 .put("model", opt.model.id)
                 .put("max_tokens", Config.MAX_TOKENS)
                 .put("system", systemPrompt(opt))
                 .put("messages", messages)
-                .put("tools", JSONArray().put(searchTool(opt, newTools)).put(fetchTool(newTools)))
+                .put("tools", tools)
+            val before = usage.cost
             val resp = post(body, opt.key, usage)
             addUsage(resp, opt.model, usage)
             last = resp
-            if (resp.optString("stop_reason") == "pause_turn") {
+            val stop = resp.optString("stop_reason")
+            usage.note(String.format(java.util.Locale.GERMANY, "Runde %d: %s, %s, %.3f \$", rounds, stop,
+                toolCount(resp), usage.cost - before))
+            if (stop == "pause_turn") {
                 // Lange Suche: Antwort unveraendert zurueckgeben, dann macht Claude weiter
                 messages.put(JSONObject().put("role", "assistant").put("content", resp.optJSONArray("content") ?: JSONArray()))
                 continue
             }
             break
         }
-        return extractJson(textOf(last))
-            ?: throw SearchException("Claude hat keine lesbare Liste geschickt. Bitte nochmal suchen oder genauer eingeben.", usage)
+        val text = textOf(last)
+        extractJson(text)?.let { return it }
+
+        // Rettung: keine Liste -> einmal nachfragen, ohne neue Suche (Werkzeuge gesperrt)
+        usage.note("Keine Liste. Letzte Worte: " + text.takeLast(Config.DEBUG_TEXT_CHARS).ifBlank { "(kein Text)" })
+        last?.optJSONArray("content")?.let { c ->
+            if (c.length() > 0) messages.put(JSONObject().put("role", "assistant").put("content", c))
+        }
+        messages.put(JSONObject().put("role", "user").put("content",
+            "Keine weiteren Suchen. Gib jetzt NUR das JSON mit allen Angeboten aus, die du bisher gefunden hast " +
+                "(auch wenn es wenige sind oder Versand fehlt). Kein Text davor oder danach."))
+        val body = JSONObject()
+            .put("model", opt.model.id)
+            .put("max_tokens", Config.MAX_TOKENS)
+            .put("system", systemPrompt(opt))
+            .put("messages", messages)
+            .put("tools", tools)
+            .put("tool_choice", JSONObject().put("type", "none"))
+        val before = usage.cost
+        val resp = try {
+            post(body, opt.key, usage)
+        } catch (e: SearchException) {
+            usage.note("Rettung fehlgeschlagen: ${e.message}")
+            throw SearchException("Claude hat keine lesbare Liste geschickt (Rettung ging auch nicht).", usage)
+        }
+        addUsage(resp, opt.model, usage)
+        val text2 = textOf(resp)
+        usage.note(String.format(java.util.Locale.GERMANY, "Rettung: %s, %.3f \$", resp.optString("stop_reason"),
+            usage.cost - before))
+        return extractJson(text2) ?: run {
+            usage.note("Rettung ohne Liste: " + text2.takeLast(Config.DEBUG_TEXT_CHARS).ifBlank { "(kein Text)" })
+            throw SearchException("Claude hat keine lesbare Liste geschickt. Details im Kosten-Protokoll (Einstellungen).", usage)
+        }
+    }
+
+    /** Wie viele Suchen/Seitenabrufe in dieser Antwort stecken (fuer das Protokoll). */
+    private fun toolCount(resp: JSONObject): String {
+        val c = resp.optJSONArray("content") ?: return "0 Werkzeuge"
+        var ws = 0
+        var wf = 0
+        for (i in 0 until c.length()) {
+            val b = c.optJSONObject(i) ?: continue
+            if (b.optString("type") == "server_tool_use") {
+                when (b.optString("name")) {
+                    "web_search" -> ws++
+                    "web_fetch" -> wf++
+                }
+            }
+        }
+        return "$ws Suchen, $wf Seiten"
     }
 
     private fun searchTool(opt: SearchOptions, newTools: Boolean): JSONObject {
