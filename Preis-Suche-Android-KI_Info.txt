@@ -36,7 +36,7 @@ Petrol #06262B mit Raster (BlueprintGrid.kt), Akzent Tuerkis #40E0D0 mit Leuchte
 "teurer um". Vorgaben: Rahmen Neon-Ecken, Knoepfe Glanz. Alle anderen Designs aus Shellys waehlbar.
 Startseite: Titel, Guthaben-Zeile, Suchfeld + SUCHEN, Chips Neu/Gebraucht/Nur <Land>-Shops, Status,
 Karte BESTER GESAMTPREIS, darunter weitere Angebote (+x € teurer). Antippen = Shop oeffnen, lange = Link kopieren.
-Icon: icon/mach_icon.py (Preisschild mit €, Lupe, Petrol/Tuerkis) - Entwurf 1, noch NICHT abgenommen.
+Icon: icon/mach_icon.py (Preisschild mit €, Lupe, Petrol/Tuerkis) - Entwurf 1, vom Nutzer ABGENOMMEN 07.12.2026.
 
 ── Stand ────────────────────────────────────────────────────────
 07.12.2026: Repo vom Nutzer angelegt, Build 1 (erste Fassung). NUR gebaut, NICHT am Handy getestet,
@@ -45,4 +45,4 @@ Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).
 - Teilen aus Amazon/Browser.
-- Icon abnehmen.
+
