@@ -426,12 +426,15 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
 
 08.12.2026: 1.0.41 am Handy GETESTET (Shelly 1PM Gen3): PACKUNGEN GEHEN - Amazon.it 2 Stueck 27,65 = 13,83 je Stueck ist
   BESTER (genau der Preis aus der Amazon-App), Unterschiede "je Stk", 16 Angebote, Geizhals nicht mehr vorne.
-GESAMMELT FUER DEN NAECHSTEN BUILD (2 von 6):
+GESAMMELT FUER DEN NAECHSTEN BUILD (3 von 6):
   1. Zubehoer rutscht durch: "Trovaprezzi · Amazon.it Marketplace 12,13 AEHNLICH - Halterung fuer Shelly-Relais, kein Relais"
      -> App wirft Angebote raus, deren hinweis "kein <Produkt>", "Zubehör", "Halterung", "Ersatzteil", "Hülle", "Kabel fuer"
      sagt (Liste in Config), Prompt nochmal deutlich.
   2. Packungen/Mengenrabatt auch beim BEOBACHTEN (Watch.checkAll ruft bisher nur extract; Shelly 1PM Gen3 waere dort
      17,49 statt 13,83 je Stueck): nach extract dieselben Produktseiten + PriceSearch.packs, Ergebnis wie in der Suche.
+  3. Shop direkt aus dem ERGEBNIS beobachten (Nutzer erwartete es dort: "Oben die Reiter ... Amazon eBay in Beobachtung tun"):
+     ist ein Reiter gewaehlt (z.B. Amazon.it), heisst der Knopf "AMAZON.IT BEOBACHTEN" und fuegt das Produkt (falls neu) mit
+     diesem Shop hinzu bzw. haengt den Shop an; perShop sofort aus dem angezeigten Ergebnis fuellen (ohne neue Pruefung).
 
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
