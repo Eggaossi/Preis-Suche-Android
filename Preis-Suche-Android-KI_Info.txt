@@ -403,6 +403,13 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
         (WatchListService), Zeile antippen = App zeigt dieses Ergebnis.
   NUR gebaut, NICHT am Handy getestet. Offen: laden die unsichtbaren WebViews im Hintergrund (App zu)?
 
+08.12.2026: 1.0.40 am Handy GETESTET (Shelly 1PM Gen3): BEOBACHTEN-Knopf, Knopf LISTE und Widget (Blueprint, Kopf, Stand,
+  Zeile mit Preis) GEHEN. Hintergrund-Pruefung (JETZT PRUEFEN / Widget PRUEFEN) noch nicht getestet.
+GESAMMELT FUER DEN NAECHSTEN BUILD (1 von 6):
+  1. Geizhals-Versand gilt fuer Oesterreich (geizhals.at, hloc=eu): BESTER war "Elektroshop Wagner AT 12,05 Versand gratis"
+     -> Versand nach Italien ist dort NICHT bekannt: Geizhals-Angebote mit versand null, ausser Italien steht dabei.
+     Dazu: Geizhals-Haendler ohne Namen zeigte "SHOP PRUEFEN" + "Firmensitz Deutschland".
+
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).
