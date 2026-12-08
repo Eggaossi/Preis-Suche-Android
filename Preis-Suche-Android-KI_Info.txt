@@ -181,6 +181,18 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
       Bewertungen · 100 %" statt "Verkaeufer gewerblich"; Liste wird aufgefrischt (Config.RATING_PAGES).
   (4) Doppelte weg: gleicher Shop + gleicher Gesamtpreis, direktes Angebot bleibt.
   NUR gebaut, NICHT am Handy getestet (Regex nur mit Beispieltexten aus den Screenshots geprueft).
+08.12.2026: 1.0.17 am Handy GETESTET (MINIX Z300-0dB): Art PC erkannt, Cyberport laedt (5.182 Zeichen, Minix nicht im
+  Sortiment), asgoodasnew 1.751 (keine Treffer), BESTER = eBay 436,99, kein "pruefen" mehr, AliExpress nur 1x,
+  10 Angebote, 0,008 $, 32 s. FEHLER: Haendlerbewertung erschien nicht (nach 9 min noch "Verkaeufer gewerblich");
+  Vermutung: Haendlerkasten liegt auf der eBay-Webseite hinter den ersten 12.000 Zeichen; nichts im Protokoll.
+  Shopname "Haendler eBay" (Haiku kennt den Namen nicht). Geizhals bekam X (2.045 Zeichen) obwohl 1 Angebot.
+08.12.2026 Version 1.0.18 (Nutzer: "Ja"):
+  (1) Bewertung: PageFetcher.fetchAll(links, js) mit SELLER_JS (erst Elemente mit "seller"/"store-info" in Klasse/
+      Test-ID, dann ganze Seite bis Config.SELLER_MAX_CHARS 80.000). Protokoll-Eintrag "[Bewertungen] x von n gefunden"
+      mit Zeichen je Seite und Ergebnis (Kosten 0).
+  (2) eBay/Amazon-Angebot mit Shop "Haendler eBay"/"eBay..."/leer -> Shop = Quelle (Anzeige nur "eBay.it").
+  (3) Quellen-Haken auch fuer kurze Seiten, wenn ein Angebot daraus kommt.
+  NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

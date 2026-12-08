@@ -28,7 +28,7 @@ class PageFetcher(private val ctx: Context) {
     private val views = ArrayList<WebView>()
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun fetchAll(links: List<ShopLinks.Link>, done: (List<Page>) -> Unit) {
+    fun fetchAll(links: List<ShopLinks.Link>, js: String = JS, done: (List<Page>) -> Unit) {
         // Google: Cookie-Abfrage vorab mit "Alle ablehnen" beantworten (SOCS=CAI), sonst kommt nur die Abfrage-Seite
         try {
             val cm = android.webkit.CookieManager.getInstance()
@@ -72,19 +72,19 @@ class PageFetcher(private val ctx: Context) {
                     if (started) return
                     started = true
                     // Seiten laden Preise oft per JavaScript nach: kurz warten, dann Text holen
-                    handler.postDelayed({ grab(view, i, l, ::finish) }, Config.PAGE_SETTLE_MS)
+                    handler.postDelayed({ grab(view, i, l, js, ::finish) }, Config.PAGE_SETTLE_MS)
                 }
             }
             // Notbremse: nach PAGE_TIMEOUT_MS nehmen, was da ist
-            handler.postDelayed({ grab(wv, i, l, ::finish) }, Config.PAGE_TIMEOUT_MS)
+            handler.postDelayed({ grab(wv, i, l, js, ::finish) }, Config.PAGE_TIMEOUT_MS)
             wv.loadUrl(l.url)
         }
         if (links.isEmpty()) done(emptyList())
     }
 
-    private fun grab(wv: WebView, i: Int, l: ShopLinks.Link, finish: (Int, Page) -> Unit) {
+    private fun grab(wv: WebView, i: Int, l: ShopLinks.Link, js: String, finish: (Int, Page) -> Unit) {
         try {
-            wv.evaluateJavascript(JS) { raw ->
+            wv.evaluateJavascript(js) { raw ->
                 val p = try {
                     // evaluateJavascript liefert den String JSON-kodiert zurueck
                     val s = JSONArray("[$raw]").getString(0)
@@ -113,6 +113,22 @@ class PageFetcher(private val ctx: Context) {
     }
 
     companion object {
+        /**
+         * eBay-Angebotsseite: zuerst der Haendlerkasten (Elemente mit "seller" in der Klasse/Test-ID), dann die
+         * ganze Seite (bis SELLER_MAX_CHARS) - der Kasten steht auf der Webseite weit unten (1.0.17 fand nichts).
+         */
+        val SELLER_JS = """
+(function(){
+ var s = []; var es = document.querySelectorAll('[class*="seller"],[data-testid*="seller"],[class*="store-info"]');
+ for (var i = 0; i < es.length && s.length < 6; i++) {
+  var x = (es[i].innerText || '').trim();
+  if (x.length > 5 && x.length < 600 && s.indexOf(x) < 0) s.push(x);
+ }
+ var t = document.body ? (document.body.innerText || '') : '';
+ return JSON.stringify({ t: s.join('\n') + '\n=====\n' + t.substring(0, ${Config.SELLER_MAX_CHARS}), a: '' });
+})()
+""".trimIndent()
+
         /** Sichtbarer Text der Seite (gekuerzt) + Links mit Text (fuer die Angebots-Adressen). */
         private val JS = """
 (function(){

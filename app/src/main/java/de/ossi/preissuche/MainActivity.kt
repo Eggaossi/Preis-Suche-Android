@@ -579,13 +579,20 @@ class MainActivity : BaseActivity() {
             .sortedBy { it.total }.take(Config.RATING_PAGES)
         if (cands.isEmpty()) return
         val f = PageFetcher(this)
-        f.fetchAll(cands.mapIndexed { i, o -> ShopLinks.Link("eBay-Angebot ${i + 1}", o.url) }) { pages ->
+        f.fetchAll(cands.mapIndexed { i, o -> ShopLinks.Link("eBay-Angebot ${i + 1}", o.url) }, PageFetcher.SELLER_JS) { pages ->
             if (isDestroyed) return@fetchAll
+            val info = StringBuilder()
             pages.forEachIndexed { i, p ->
-                val rt = Ratings.parse(p.text) ?: return@forEachIndexed
-                cands[i].rating = rt.text
+                val rt = Ratings.parse(p.text)
+                if (rt != null) cands[i].rating = rt.text
+                info.append("| ").append(euro(cands[i].total)).append(": ").append(p.text.length).append(" Zeichen, ")
+                    .append(rt?.text ?: ("nichts gefunden" + if (p.error.isNotBlank()) " (${p.error})" else ""))
+                    .append("\n")
             }
-            if (cands.any { it.rating.isNotBlank() }) {
+            val found = cands.count { it.rating.isNotBlank() }
+            app.addCost(LogEntry(System.currentTimeMillis(), "[Bewertungen] $found von ${cands.size} gefunden",
+                "Handy", 0, 0, 0, 0.0, found > 0, info.toString().trim()))
+            if (found > 0) {
                 app.lastResult = r.toJson()
                 if (result === r && !searching) showResult()
             }

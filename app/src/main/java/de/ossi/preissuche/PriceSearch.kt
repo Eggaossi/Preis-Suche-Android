@@ -390,6 +390,9 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
             val src = o.optString("quelle"); val shp = o.optString("shop")
             if (Offer.isMarket(src) || Offer.isMarket(shp)) {
                 o.put("vertrauen", "ok")
+                // Haendlername steht nicht in der Trefferliste: kein "Haendler eBay", nur die Quelle
+                if (shp.contains("ebay", true) || shp.contains("ändler", true) || shp.contains("andler", true)
+                    || shp.contains("verkäufer", true) || shp.isBlank()) o.put("shop", src)
                 val h = o.optString("hinweis")
                 if (h.contains("Bewertung", true) || h.contains("unbekannt", true)) o.put("hinweis", "")
             }
@@ -402,7 +405,9 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
             .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
         val secs = ((System.currentTimeMillis() - start) / 1000).toInt()
         return SearchResult(json.optString("produkt").ifBlank { terms.main }, offers, json.optString("hinweis"),
-            usage, secs, imagePrice, terms.termIt, terms.termDe, pages.map { Pair(it.name, it.full) })
+            usage, secs, imagePrice, terms.termIt, terms.termDe,
+            // Haken auch bei kurzer Seite, wenn sie ein Angebot geliefert hat (z.B. Geizhals mit 1 Treffer)
+            pages.map { p -> Pair(p.name, p.full || offers.any { it.source.equals(p.name, true) }) })
     }
 
     private fun search(terms: SearchTerms, opt: SearchOptions, newTools: Boolean, usage: Usage): JSONObject {

@@ -84,6 +84,8 @@ object Config {
     const val NET_RETRY_MS = 3000L
     /** So viele der billigsten eBay-Angebote bekommen die Haendlerbewertung nachgeladen. */
     const val RATING_PAGES = 3
+    /** So viel Text einer eBay-Angebotsseite wird nach der Haendlerbewertung durchsucht. */
+    const val SELLER_MAX_CHARS = 80_000
 
     // ---------- Lieferland ----------
     /** Name fuer die Anfrage, Laendercode fuer die Websuche. */
