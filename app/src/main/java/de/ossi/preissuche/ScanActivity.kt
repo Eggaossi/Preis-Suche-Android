@@ -415,9 +415,12 @@ class ScanActivity : ComponentActivity() {
         }
     }
 
-    private fun codeTag(c: Barcode): String = when (c.format) {
-        Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E -> "EAN"
-        Barcode.FORMAT_QR_CODE -> "QR"
+    private fun codeTag(c: Barcode): String = when {
+        c.format == Barcode.FORMAT_EAN_13 || c.format == Barcode.FORMAT_EAN_8 || c.format == Barcode.FORMAT_UPC_A ||
+            c.format == Barcode.FORMAT_UPC_E -> "EAN"
+        c.format == Barcode.FORMAT_QR_CODE -> "QR"
+        // 1.0.40: Amazon-Etikett "X002LRO7QV" (FNSKU) = Lagernummer von Amazon, im Netz nicht suchbar
+        Regex("^X0[0-9A-Z]{8}$").matches(c.rawValue?.trim().orEmpty()) -> "Amazon"
         else -> "Code"
     }
 
@@ -425,6 +428,7 @@ class ScanActivity : ComponentActivity() {
     private fun codeInfo(tag: String): String = when (tag) {
         "EAN" -> "Produktnummer, zum Suchen am besten"
         "QR" -> "Link oder Text"
+        "Amazon" -> "Amazon-Lagernummer, im Netz nicht suchbar - lieber den Text darunter"
         else -> "oft Seriennummer, meist unbrauchbar"
     }
 

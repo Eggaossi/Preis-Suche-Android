@@ -35,6 +35,8 @@ class MainActivity : BaseActivity() {
     private var uiSig = ""
     private var searching = false
     private var result: SearchResult? = null
+    /** 1.0.40: Produktart der letzten Suche (fuer "Beobachten" - gleiche Seiten wie die Suche) */
+    private var lastKind = ""
     private var error: String? = null
 
     private lateinit var field: EditText
@@ -149,6 +151,8 @@ class MainActivity : BaseActivity() {
         inRow.addView(button("SCAN", true) { openScan() }.apply { textSize = 13f }, lp(0, WRAP, 1f))
         inRow.addView(button("FOTO") { takePhoto() }.apply { textSize = 13f }, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
         inRow.addView(button("BILD") { pickImage() }.apply { textSize = 13f }, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+        // 1.0.40: Liste der beobachteten Produkte
+        inRow.addView(button("LISTE") { showWatchList() }.apply { textSize = 13f }, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
         box.addView(inRow, lp(MATCH, WRAP).apply { topMargin = dp(9) })
         imageRow = hRow()
         box.addView(imageRow, lp(MATCH, WRAP).apply { topMargin = dp(6) })
@@ -231,6 +235,99 @@ class MainActivity : BaseActivity() {
         // Foto / Bild / Scan: seit 1.0.34 eigene Zeile darunter (onCreate)
     }
 
+    // ---------- Beobachten (1.0.40) ----------
+
+    /** Ergebnis der letzten Pruefung eines beobachteten Produkts anzeigen (kostet nichts). */
+    private fun showWatched(w: WatchItem) {
+        val r = SearchResult.fromJson(w.resultJson)
+        if (r == null) { toast("Noch nicht geprüft"); showWatchList(); return }
+        field.setText(w.name)
+        result = r
+        error = null
+        sourceFilter = null
+        showResult()
+    }
+
+    /** Liste "Beobachtet": Preis + Pfeil je Produkt, Abstand waehlen, JETZT PRUEFEN, lange druecken = entfernen. */
+    private fun showWatchList() {
+        dialogBox("BEOBACHTET") { d, box ->
+            val list = Watch.load(this)
+            box.addView(label("Die App prüft diese Produkte im Hintergrund. ▼ grün = billiger, ▲ orange = teurer " +
+                "(seit der Prüfung davor). Antippen = Liste zeigen, lange drücken = entfernen. Kosten ca. 0,5 Cent je Produkt.",
+                11.5f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(4) })
+            // Abstand
+            box.addView(caption("PRÜFEN ALLE"), lp(MATCH, WRAP))
+            val iRow = hRow()
+            Watch.INTERVALS.forEachIndexed { i, h ->
+                iRow.addView(chip(Watch.intervalName(h), Watch.interval(this) == h) {
+                    Watch.setInterval(this, h); d.dismiss(); showWatchList()
+                }, lp(WRAP, WRAP).apply { if (i > 0) leftMargin = dp(6) })
+            }
+            box.addView(hScroll(iRow), lp(MATCH, WRAP))
+            // Produkte
+            val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            if (list.isEmpty()) inner.addView(label("Noch nichts beobachtet. Such ein Produkt und tippe unter dem Ergebnis " +
+                "auf BEOBACHTEN.", 13f, pal.fg), lp(MATCH, WRAP).apply { topMargin = dp(10) })
+            list.forEach { w ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(8), dp(7), dp(8), dp(7))
+                    background = ripple(rounded(alpha(pal.acc, 0x10), alpha(pal.acc, 0x60), 8f))
+                    isClickable = true
+                    setOnClickListener { d.dismiss(); showWatched(w) }
+                    setOnLongClickListener {
+                        confirmRemove(w) { d.dismiss(); showWatchList() }; true
+                    }
+                }
+                val top = hRow()
+                top.addView(label(w.name, 13.5f, pal.fg, true).apply { maxLines = 2 }, lp(0, WRAP, 1f))
+                top.addView(label(PriceWidget.priceText(w), 13.5f, pal.acc, true).apply {
+                    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                }, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
+                val a = PriceWidget.arrow(w)
+                if (a.isNotEmpty()) top.addView(label(a, 12.5f,
+                    if ((w.change ?: 0.0) < 0) PriceWidget.GREEN else pal.warn, true), lp(WRAP, WRAP).apply { leftMargin = dp(6) })
+                row.addView(top)
+                val info = listOf(if (w.error.isNotEmpty()) w.error else w.shop, PriceWidget.stand(w.checked))
+                    .filter { it.isNotBlank() }.joinToString(" · ")
+                row.addView(label(info, 10.5f, if (w.error.isNotEmpty()) pal.warn else pal.muted).apply { maxLines = 2 })
+                inner.addView(row, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+            }
+            val sv = ScrollView(this).apply { addView(inner) }
+            box.addView(sv, lp(MATCH, minOf(dp(62) * maxOf(list.size, 1) + dp(20),
+                (resources.displayMetrics.heightPixels * 0.45f).toInt())))
+            val status = label("", 11.5f, pal.warn)
+            box.addView(status, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+            val rowB = hRow()
+            rowB.addView(button("Schließen") { d.dismiss() }, lp(0, WRAP, 1f))
+            if (list.isNotEmpty()) rowB.addView(button("JETZT PRÜFEN", true) {
+                if (Watch.isRunning) { status.text = "Prüfung läuft schon ..."; return@button }
+                status.text = "Starte ..."
+                pool.execute {
+                    val n = Watch.checkAll(applicationContext) { msg -> handler.post { status.text = msg } }
+                    handler.post {
+                        if (isDestroyed) return@post
+                        updateBalance()
+                        if (d.isShowing) { d.dismiss(); showWatchList() }
+                        toast(if (n < 0) "Prüfung läuft schon" else "$n von ${list.size} geprüft")
+                    }
+                }
+            }.apply { letterSpacing = 0.08f }, lp(0, WRAP, 1.3f).apply { leftMargin = dp(8) })
+            box.addView(rowB, lp(MATCH, WRAP).apply { topMargin = dp(10) })
+        }
+    }
+
+    private fun confirmRemove(w: WatchItem, done: () -> Unit) {
+        dialogBox("Nicht mehr beobachten?") { d, box ->
+            box.addView(label(w.name, 14f, pal.fg, true), lp(MATCH, WRAP).apply { topMargin = dp(8) })
+            val row = hRow()
+            row.addView(button("Abbrechen") { d.dismiss() }, lp(0, WRAP, 1f))
+            row.addView(button("Entfernen", true) { d.dismiss(); Watch.remove(this, w.id); done() },
+                lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+            box.addView(row, lp(MATCH, WRAP).apply { topMargin = dp(14) })
+        }
+    }
+
     /** 1.0.37: Nach Antippen eines Filter-Chips gleich neu suchen (vorher musste man SUCHEN nochmal druecken),
      *  aber nur wenn schon ein Ergebnis da ist, ein Begriff im Feld steht und kein Bild auf Erkennung wartet. */
     private fun searchAgain() {
@@ -259,7 +356,12 @@ class MainActivity : BaseActivity() {
 
     /** "Type ALPHA2 25-40 180" -> "ALPHA2 25-40 180" (Beschriftung vor dem Modell weg). */
     private fun cleanLine(s: String) =
-        s.replace(Regex("^(Type|Typ|Tipo|Model|Modell|Modello)\\s*[:.]?\\s+", RegexOption.IGNORE_CASE), "").trim()
+        s.replace(Regex("^(Type|Typ|Tipo|Model|Modell|Modello)\\s*[:.]?\\s+", RegexOption.IGNORE_CASE), "")
+            // 1.0.40: Amazon-Etikett "New - Shelly 1PM Ge...forderlich (2 Stück)": "New -" vorne weg,
+            // abgeschnittene Woerter mit "..", "..." oder "…" weg
+            .replace(Regex("^(New|Neu|Nuovo|Neuf|Used|Gebraucht|Usato)\\s*[-–:]\\s*", RegexOption.IGNORE_CASE), "")
+            .split(Regex("\\s+")).filter { w -> !w.contains("..") && !w.contains('\u2026') }.joinToString(" ")
+            .trim()
 
     private fun showScanResult(codes: List<String>, lines: List<String>) {
         val chosen = LinkedHashSet<Int>()
@@ -347,6 +449,13 @@ class MainActivity : BaseActivity() {
     // ---------- Teilen aus anderen Apps ----------
 
     private fun handleShare(i: Intent?) {
+        // 1.0.40: aus dem Widget "Beobachtet" (Kopf = Liste, Zeile = Ergebnis dieses Produkts)
+        i?.getStringExtra(PriceWidget.EXTRA_WATCH)?.let { id ->
+            i.removeExtra(PriceWidget.EXTRA_WATCH)
+            val w = Watch.load(this).firstOrNull { it.id == id }
+            if (w != null) showWatched(w) else showWatchList()
+            return
+        }
         if (i == null || i.action != Intent.ACTION_SEND) return
         // Nur einmal verarbeiten (nicht nach Drehen nochmal)
         i.action = Intent.ACTION_MAIN
@@ -643,6 +752,7 @@ class MainActivity : BaseActivity() {
             return
         }
         if (prefs.searchMode == 0) {
+            lastKind = terms.kind
             setBusy(true, "LADE SHOP-SEITEN AM HANDY ...", "ca. 20 s")
             val t0 = System.currentTimeMillis()
             val f = PageFetcher(this)
@@ -824,33 +934,38 @@ class MainActivity : BaseActivity() {
             }
             results.addView(hScroll(tabs), lp(MATCH, WRAP).apply { topMargin = dp(6) })
             val sf = sourceFilter
+            // 1.0.40: unterschiedliche Stueckzahlen -> alles je Stueck vergleichen
+            val perPieceMode = offers.map { it.pieces.coerceAtLeast(1) }.distinct().size > 1
             val shown = if (sf == null) offers else groups[sf].orEmpty().ifEmpty { offers }
             // Bester Preis = guenstigstes genau passendes Angebot mit bekanntem Versand, nicht "Shop pruefen"
             val exactKnown = shown.firstOrNull { !it.doubtful && it.shipping != null && !it.similar }
             // 1.0.21: genau passendes Angebot ohne bekannten Versand gewinnt, wenn es auch mit geschaetztem Versand
             // (Config.SHIPPING_GUESS) noch billiger ist als das beste mit bekanntem Versand
-            val exactUnknown = shown.filter { !it.doubtful && it.shipping == null && !it.similar }.minByOrNull { it.price }
+            val exactUnknown = shown.filter { !it.doubtful && it.shipping == null && !it.similar }
+                .minByOrNull { it.price / it.pieces.coerceAtLeast(1) }
             val bestOffer = when {
                 exactKnown != null && exactUnknown != null &&
-                    exactUnknown.price + Config.SHIPPING_GUESS < exactKnown.total -> exactUnknown
+                    (exactUnknown.price + Config.SHIPPING_GUESS) / exactUnknown.pieces.coerceAtLeast(1) <
+                        exactKnown.perPiece -> exactUnknown
                 exactKnown != null -> exactKnown
                 exactUnknown != null -> exactUnknown
                 else -> shown.firstOrNull { !it.doubtful && it.shipping != null }
                     ?: shown.firstOrNull { !it.doubtful } ?: shown.first()
             }
             // 1.0.21: Warnung, wenn andere (aehnliche / Versand unklar) Angebote deutlich billiger sind
-            val cheapest = shown.filter { it !== bestOffer && !it.doubtful }.minByOrNull { it.total }
+            val cheapest = shown.filter { it !== bestOffer && !it.doubtful }.minByOrNull { it.perPiece }
+            // 1.0.40: je Stueck vergleichen (Packungen mit 1/2/4 Stueck)
             val warnCheaper = cheapest?.takeIf {
-                it.total < bestOffer.total * (1 - Config.EXPENSIVE_PCT / 100.0) &&
-                    bestOffer.total - it.total >= Config.EXPENSIVE_MIN_EUR
+                it.perPiece < bestOffer.perPiece * (1 - Config.EXPENSIVE_PCT / 100.0) &&
+                    (bestOffer.perPiece - it.perPiece) * bestOffer.pieces.coerceAtLeast(1) >= Config.EXPENSIVE_MIN_EUR
             }
-            results.addView(bestCard(bestOffer, warnCheaper), lp(MATCH, WRAP).apply { topMargin = dp(8) })
+            results.addView(bestCard(bestOffer, warnCheaper, perPieceMode), lp(MATCH, WRAP).apply { topMargin = dp(8) })
             val rest = shown.filter { it !== bestOffer }
             if (rest.isNotEmpty()) {
                 results.addView(caption(if (sf == null) "WEITERE ANGEBOTE" else "WEITERE BEI ${sf.uppercase(loc)}").apply {
                     setPadding(0, dp(10), 0, dp(2))
                 })
-                val best = bestOffer.total
+                val best = bestOffer.perPiece
                 var lineDone = false
                 rest.forEachIndexed { i, o ->
                     // Trennzeile vor den Angeboten ohne bekannten Versand (die stehen absichtlich unten)
@@ -858,7 +973,7 @@ class MainActivity : BaseActivity() {
                         lineDone = true
                         results.addView(unknownShippingLine(), lp(MATCH, WRAP).apply { topMargin = dp(10) })
                     }
-                    results.addView(offerRow(o, o.total - best), lp(MATCH, WRAP))
+                    results.addView(offerRow(o, o.perPiece - best, perPieceMode), lp(MATCH, WRAP))
                 }
             }
         }
@@ -875,9 +990,21 @@ class MainActivity : BaseActivity() {
         }
         val tIt = r.termIt.ifBlank { r.product }
         val tDe = r.termDe.ifBlank { r.product }
+        // 1.0.40: Produkt auf die Liste "Beobachtet" setzen (Pruefung im Hintergrund, Pfeile billiger/teurer)
+        if (r.offers.isNotEmpty()) {
+            val watched = Watch.load(this).any { it.name.equals(r.product, true) }
+            results.addView(button(if (watched) "BEOBACHTET - LISTE ZEIGEN" else "BEOBACHTEN (Preis im Auge behalten)", !watched) {
+                if (watched) showWatchList()
+                else {
+                    Watch.add(this, r.product, tIt, tDe, lastKind, r)
+                    toast("Wird beobachtet - geprüft alle ${Watch.intervalName(Watch.interval(this))}")
+                    showResult()
+                }
+            }.apply { letterSpacing = 0.05f }, lp(MATCH, WRAP).apply { topMargin = dp(12) })
+        }
         results.addView(button("SELBST SCHAUEN (Trovaprezzi, Amazon, eBay ...)") { lookYourself(tIt, tDe) }.apply {
             letterSpacing = 0.05f
-        }, lp(MATCH, WRAP).apply { topMargin = dp(12) })
+        }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
     }
 
     private fun hScroll(v: View): android.widget.HorizontalScrollView =
@@ -888,6 +1015,8 @@ class MainActivity : BaseActivity() {
 
     private fun meta(o: Offer): String {
         val parts = ArrayList<String>()
+        // 1.0.40: Packung -> Stueckzahl und Preis je Stueck vorne
+        if (o.pieces > 1) parts.add("${o.pieces} Stück = ${euro(o.perPiece)} je Stück")
         when {
             o.shipping == null -> parts.add("Versand unbekannt")
             o.shipping == 0.0 -> parts.add("Versand gratis")
@@ -910,7 +1039,7 @@ class MainActivity : BaseActivity() {
             maxLines = 1
         }
 
-    private fun bestCard(o: Offer, cheaper: Offer? = null): View {
+    private fun bestCard(o: Offer, cheaper: Offer? = null, perPiece: Boolean = false): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(9), dp(12), dp(10))
@@ -940,7 +1069,8 @@ class MainActivity : BaseActivity() {
                 cheaper.shipping == null -> "Versand unklar"
                 else -> shopName(cheaper)
             }
-            card.addView(label("TEUER: andere Angebote ab ${euro(cheaper.total)} ($why) - unten prüfen",
+            val ab = if (perPiece) euro(cheaper.perPiece) + " je Stück" else euro(cheaper.total)
+            card.addView(label("TEUER: andere Angebote ab $ab ($why) - unten prüfen",
                 11.5f, pal.warn, true), lp(MATCH, WRAP).apply { topMargin = dp(5) })
         }
         card.addView(button("IM SHOP ÖFFNEN", true) { open(o) }.apply {
@@ -951,7 +1081,7 @@ class MainActivity : BaseActivity() {
         return card
     }
 
-    private fun offerRow(o: Offer, diff: Double): View {
+    private fun offerRow(o: Offer, diff: Double, perPiece: Boolean = false): View {
         val row = hRow().apply {
             setPadding(dp(4), dp(6), dp(4), dp(6))
             // Kompakt (1.0.19): kein Kasten, nur ein Trennstrich unten
@@ -975,8 +1105,9 @@ class MainActivity : BaseActivity() {
         row.addView(left, lp(0, WRAP, 1f))
         val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         right.addView(priceText(o.total, 14f, pal.fg).apply { gravity = Gravity.END })
-        if (diff > 0.004) right.addView(label("+" + euro(diff), 10f, pal.warn).apply { gravity = Gravity.END })
-        else if (diff < -0.004) right.addView(label("-" + euro(-diff), 10f, pal.muted).apply { gravity = Gravity.END })
+        val je = if (perPiece) " je Stk" else ""
+        if (diff > 0.004) right.addView(label("+" + euro(diff) + je, 10f, pal.warn).apply { gravity = Gravity.END })
+        else if (diff < -0.004) right.addView(label("-" + euro(-diff) + je, 10f, pal.muted).apply { gravity = Gravity.END })
         row.addView(right, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         wrap.addView(row, lp(MATCH, WRAP))

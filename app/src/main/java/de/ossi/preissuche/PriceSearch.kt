@@ -26,15 +26,19 @@ class Offer(
     val similar: Boolean = false,
     /** Haendlerbewertung von der Angebotsseite (eBay), z.B. "sinergeek · 757 Bewertungen · 100 %" - wird nachgeladen */
     var rating: String = "",
+    /** 1.0.40: Stueck in der Packung (1 = einzeln/unbekannt) - fuer den Stueckpreis */
+    val pieces: Int = 1,
 ) {
     val total: Double get() = price + (shipping ?: 0.0)
+    /** 1.0.40: Gesamtpreis je Stueck */
+    val perPiece: Double get() = total / pieces.coerceAtLeast(1)
     /** eBay/Amazon: Marktplatz mit Kaeuferschutz */
     val marketplace: Boolean get() = isMarket(source) || isMarket(shop)
     val doubtful: Boolean get() = trust.equals("pruefen", true) || trust.equals("prüfen", true)
 
     fun toJson(): JSONObject = JSONObject().put("shop", shop).put("quelle", source).put("preis", price)
         .put("versand", shipping ?: JSONObject.NULL).put("lieferzeit", delivery).put("zustand", condition)
-        .put("url", url).put("hinweis", note).put("vertrauen", trust).put("verkaeufer", seller).put("aehnlich", similar).put("bewertung", rating)
+        .put("url", url).put("hinweis", note).put("vertrauen", trust).put("verkaeufer", seller).put("aehnlich", similar).put("bewertung", rating).put("stueck", pieces)
 
     companion object {
         fun from(o: JSONObject): Offer? {
@@ -53,6 +57,7 @@ class Offer(
                 seller = o.optString("verkaeufer"),
                 similar = o.optBoolean("aehnlich", false),
                 rating = o.optString("bewertung"),
+                pieces = o.optInt("stueck", 1).coerceIn(1, 1000),
             )
         }
 
@@ -173,6 +178,17 @@ object PriceSearch {
      */
     /** eBay-Werbe-Kennzeichen (auch rueckwaerts geschrieben, so versteckt eBay sie) - kein Haendlername. */
     private val AD_WORDS = listOf("anzeige", "sponsorizzato", "sponsored", "gesponsert", "sponsorisé")
+    /** 1.0.40: "Variante 705 for Business", "Variante Grafit", "Variante 960-001559" = gleiches Produkt (nur Ausfuehrung,
+     *  Farbe oder Artikelnummer). Alle Woerter nach "Variante" muessen in dieser Liste stehen. */
+    private val SAME_WORDS = setOf("705", "for", "business", "mx", "brio", "graphite", "graphit", "grafit", "grafite",
+        "nero", "black", "schwarz", "weiss", "weiß", "white", "bianco", "grau", "hellgrau", "grey", "gray", "pale",
+        "grigio", "farbe", "colore", "color", "edition", "version", "(", ")")
+    fun sameVariant(note: String): Boolean {
+        val m = Regex("^\\s*Variante\\s+(.+)$", RegexOption.IGNORE_CASE).find(note.trim()) ?: return false
+        val words = m.groupValues[1].lowercase().replace(Regex("[(),/]"), " ").split(Regex("\\s+")).filter { it.isNotBlank() }
+        return words.isNotEmpty() && words.all { w -> w in SAME_WORDS || Regex("^\\d{3}-\\d{6}$").matches(w) }
+    }
+
     fun isAdWord(s: String): Boolean {
         val a = s.lowercase().replace(Regex("[^a-zà-ÿ]"), "")
         val r = a.reversed()
@@ -346,6 +362,8 @@ REGELN:
   KEIN Zusatz sind: Farbe, Artikelnummer (z.B. 960-001559), Firmen-Ausfuehrung ("for Business", "705" bei MX Brio).
 - Passt ein Angebot NICHT zum Produkt (andere Marke, anderes Geraet, Fremdmarke), dann lass es WEG - nie mit
   "passt nicht" im hinweis aufnehmen.
+- "stueck": Anzahl Stück in der Packung/im Angebot (z.B. "2er Pack", "Set da 4", "2 Stück" = 2), sonst 1.
+  Eine andere Stückzahl als gesucht macht ein Angebot NICHT "aehnlich" - die App rechnet je Stück.
 - Zustand: $zustand. Bei eBay keine laufenden Auktionen ("Sofort-Kaufen" ist ok); "verkaeufer": gewerblich/privat wenn erkennbar.
 - Preis in Euro so wie angezeigt. "versand": Versandkosten nach $land, wenn auf der Seite steht (z.B. "spedizione gratuita" = 0,
   "+ 4,90 € spedizione", "Versand nach Italien"); sonst null. Bei amazon.de: Lieferung nach $land nur, wenn erkennbar.
@@ -369,7 +387,8 @@ REGELN:
 - Aus JEDER Seite höchstens 3 Angebote: die 3 BILLIGSTEN passenden (Gesamtpreis mit Versand) - nicht die ersten,
   nicht die gesponserten. Hat eine Seite passende Treffer (auch nur ähnliche), nimm von ihr MINDESTENS das billigste -
   keine Seite mit Treffern weglassen.
-- Geizhals-Produktseite: die Händler-Liste mit Preisen und Versand nach $land nehmen ("shop" = Händler). Die App hat
+- Geizhals-Produktseite: die Händler-Liste mit Preisen und Versand nach $land nehmen ("shop" = Name des Händlers
+  genau wie dort, z.B. "computeruniverse.at", NIE "Geizhals Händler"). Die App hat
   dort schon das passende Produkt geöffnet: diese Händler sind "aehnlich": false (außer der Produktname oben auf der
   Seite hat eine andere Baugröße/Serie als die Suche). Vergleiche nur im Kopf, schreib KEINEN Vergleich und keine Überlegungen auf.
   Insgesamt höchstens ${Config.EXTRACT_MAX_OFFERS}. "quelle" muss genau der Seitenname aus "=====" sein.
@@ -381,7 +400,7 @@ REGELN:
 Antworte NUR mit diesem JSON, beginne sofort mit {:
 {"produkt":"genauer Produktname","hinweis":"","begriff_it":"","begriff_de":"",
  "angebote":[{"shop":"","quelle":"","preis":0,"versand":null,"lieferzeit":"","zustand":"neu","link":0,"hinweis":"",
- "vertrauen":"ok","verkaeufer":"","aehnlich":false}]}
+ "vertrauen":"ok","verkaeufer":"","aehnlich":false,"stueck":1}]}
 """.trim()
         val sb = StringBuilder()
         sb.append("Gesuchtes Produkt: ${terms.main}\n")
@@ -451,6 +470,14 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
                 val h = o.optString("hinweis")
                 if (h.contains("Bewertung", true) || h.contains("unbekannt", true)) o.put("hinweis", "")
             }
+            // 1.0.40: Geizhals ohne Haendlernamen ("Geizhals Händler") -> nur die Quelle zeigen
+            if (src.equals("Geizhals", true) && (shp.contains("geizhals", true) || shp.contains("ändler", true) ||
+                    shp.contains("andler", true))) o.put("shop", src)
+            // 1.0.40: "Variante 705 for Business" / Farbe / Artikelnummer ist KEINE andere Variante (Claude hielt sich
+            // nicht an die Regel) -> genau passend
+            if (o.optBoolean("aehnlich", false) && sameVariant(o.optString("hinweis"))) {
+                o.put("aehnlich", false); o.put("hinweis", "")
+            }
             // 1.0.38: Claude nahm manchmal Angebote mit "passt nicht" auf (AliExpress Fremdmarke) -> weg
             if (Regex("passt nicht|nicht passend|falsches produkt|non corrisponde", RegexOption.IGNORE_CASE)
                     .containsMatchIn(o.optString("hinweis"))) return@let null
@@ -468,7 +495,8 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
                     else -> o.shop.lowercase().replace(Regex("[^a-z0-9]"), "") + "|" + Math.round(o.total * 100)
                 }
             }
-            .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
+            // 1.0.40: je Stueck sortieren (gleich wie Gesamtpreis, wenn alles Einzelstuecke sind)
+            .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.perPiece }))
         // 1.0.37: Angebote je Seite ins Protokoll; volle Seite ohne Angebot markieren (z.B. Amazon.it bei MX Brio fehlte:
         // war die Seite leer oder hat Claude die Treffer nicht genommen?)
         usage.note("Angebote je Seite: " + pages.joinToString(", ") { p ->
@@ -617,7 +645,7 @@ Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
 {"produkt":"genauer Produktname","hinweis":"kurzer Hinweis auf Deutsch oder leer","begriff_it":"","begriff_de":"",
  "angebote":[{"shop":"Shopname","quelle":"z.B. Trovaprezzi, Idealo, eBay oder Shop direkt",
  "preis":89.90,"versand":0,"lieferzeit":"2-3 Tage","zustand":"neu","url":"https://...","hinweis":"",
- "vertrauen":"ok","verkaeufer":"","aehnlich":false}]}
+ "vertrauen":"ok","verkaeufer":"","aehnlich":false,"stueck":1}]}
 """.trim()
     }
 

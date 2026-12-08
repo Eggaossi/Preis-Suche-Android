@@ -383,18 +383,25 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
 08.12.2026: 1.0.39 Scan eines Amazon-Etiketts (FNSKU X002LRO7QV, "New - Shelly 1PM Ge...forderlich (2 Stück)"): Begriffe
   richtig "Shelly 1PM Gen4", BESTER Amazon.it 42,99 (2 Stueck), 4 Angebote, 0,003 $. Amazon.it/.de "nur Trefferkaesten (14/16)"
   GEHT. Trovaprezzi diesmal Cloudflare-Pruefung (310 Zeichen, wird NICHT umgangen), Geizhals leer (0 Links, einmalig?).
-GESAMMELT FUER DEN NAECHSTEN BUILD (5 von 6):
-  1. Geizhals: Shopname "Geizhals Haendler" statt des echten Haendlers (computeruniverse.at) -> Haendlername von der
-     Produktseite nehmen bzw. App korrigiert generische Namen.
-  2. eBay.it "Logitech MX Brio 705 Business" trotz Prompt-Regel ("705"/"for Business" kein Zusatz) als AEHNLICH ->
-     App korrigiert selbst (Zusatz nur 705/Business/Farbe/Artikelnummer -> aehnlich false).
-  3. Scan: Etikett-Text sauber ins Suchfeld - "New - "/"Neu - "/"Nuovo - " vorne weg, abgeschnittene Woerter mit "..."
-     ("Ge...forderlich") weg; Feld zeigte "New - Shelly 1PM Ge..forderlich (2 Stuck)".
-  4. Scan: Code X00... (10 Zeichen) = Amazon-Lagernummer (FNSKU), nicht im Netz suchbar -> Erklaerung im Scan wie bei EAN,
-     nicht vorwaehlen.
-  5. STUECKPREIS bei Packungen: Suche "2 Stueck", Angebote mit 1 / 2 / 4 Stueck wurden direkt verglichen (eBay.de 1 Stueck
-     24,57 als "-18,42 EUR" billiger, Amazon.de 4 Stueck 79,62). Claude liefert "stueck" je Angebot, App zeigt "= x EUR je
-     Stueck" und vergleicht bei unterschiedlicher Stueckzahl je Stueck.
+08.12.2026 Version 1.0.40 (6 gesammelte Punkte, Nutzer: "Ohne mok bau"):
+  (1) Geizhals: Prompt "shop" = Haendlername wie dort (nie "Geizhals Haendler"); generischer Name -> nur Quelle "Geizhals".
+  (2) PriceSearch.sameVariant: "Variante 705 for Business"/Farbe/Artikelnummer (SAME_WORDS) -> aehnlich false, hinweis weg.
+  (3) Scan: cleanLine entfernt "New -/Neu -/Nuovo -" vorne und abgeschnittene Woerter mit ".."/"..."/"…".
+  (4) Scan: Code X0 + 8 Zeichen (Amazon FNSKU) -> Art "Amazon", Erklaerung "Amazon-Lagernummer, im Netz nicht suchbar".
+  (5) STUECKPREIS: Offer.pieces ("stueck" im JSON), Offer.perPiece; Sortierung je Stueck; bei gemischten Stueckzahlen
+      vergleicht die Anzeige je Stueck (Bester, TEUER-Warnung "je Stück", Unterschied "je Stk"); Zeile "2 Stück = x je Stück".
+  (6) BEOBACHTEN (Wunsch Nutzer, kein Wunschpreis, KEINE Meldung, nur Pfeile; Vorbild Jobsuche):
+      - Watch.kt: WatchItem (Begriffe, Art, Neu/Gebraucht/Nur Italien, Preis je Stueck, prev, Shop, Stand, Fehler, letztes
+        Ergebnis als JSON), Speicher SharedPreferences "beobachten". Pfeil = letzte Aenderung (bleibt bis zur naechsten).
+      - Watch.checkAll: je Produkt PageFetcher (Haupt-Thread, App-Context) + PriceSearch.extract, Kosten ins Protokoll
+        "[Beobachten] <Name>", nur ein Lauf gleichzeitig. WatchWorker (WorkManager 2.9.1) periodisch, Abstand 6/12 Std.,
+        1/3/7 Tage (Vorgabe 1 Tag), nur mit Netz; Widget-Knopf = OneTimeWork.
+      - App: Knopf LISTE (4. Knopf neben SCAN/FOTO/BILD) -> Fenster BEOBACHTET (Abstand-Chips, Zeilen mit Preis + Pfeil
+        gruen/orange, Antippen = gespeicherte Liste anzeigen ohne Kosten, lange druecken = entfernen, JETZT PRUEFEN).
+        Unter dem Ergebnis Knopf "BEOBACHTEN (Preis im Auge behalten)" bzw. "BEOBACHTET - LISTE ZEIGEN".
+      - Widget PriceWidget (4x2, Blueprint Petrol/Tuerkis, bg_widget.xml): Kopf + Stand, Knopf PRUEFEN, ListView
+        (WatchListService), Zeile antippen = App zeigt dieses Ergebnis.
+  NUR gebaut, NICHT am Handy getestet. Offen: laden die unsichtbaren WebViews im Hintergrund (App zu)?
 
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
