@@ -309,7 +309,14 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   - Geizhals: Sprung auf Produktseite klappte nicht (nur Trefferliste, Ab-Preis) -> waitMs 7 s, Muster
     a\d{4,}.html ohne Bindestrich-Pflicht, "/" im Begriff wie Leerzeichen. Protokoll zeigt jetzt hinter Geizhals
     "Produkt geoeffnet: ..." oder "kein Produkt-Link gefunden (Anzahl Links, Beispiel: ...)" (Page.note).
-  NUR gebaut, NICHT am Handy getestet.
+  GETESTET am Handy: AliExpress geht (8421 Zeichen), Treffer "plus" 159 EUR eBay.de. Trovaprezzi weiter 1628 Zeichen,
+  Geizhals: "kein Produkt-Link gefunden (116 Links, Beispiel: /6000133848)".
+08.12.2026 Version 1.0.32 (Nutzer: "Bau"):
+  - Geizhals: Produkt-Links auch in der Form "/<6+ Ziffern>" (neben ...a1234567.html) anspringen.
+  - Protokoll: bei kurzen Seiten auch das ENDE des Textes (Trovaprezzi: keine Treffer oder Robot-Pruefung?).
+  - Anzeige: KI-Hinweis zum Versand (versand/spedizion/shipping) wird weggelassen, wenn der Versand bekannt ist
+    (vorher "Versand gratis" + "Angebot ohne Versandangabe" gleichzeitig), MainActivity.noteOf().
+  NUR gebaut, NICHT am Handy getestet. Unsicher: ob "/6000133848" wirklich ein Produkt-Link ist.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

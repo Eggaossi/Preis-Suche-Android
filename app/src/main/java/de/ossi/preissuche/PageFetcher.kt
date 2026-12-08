@@ -172,6 +172,7 @@ class PageFetcher(private val ctx: Context) {
         /** Geizhals: Link zum Produkt (".../...-a1234567.html"), dessen Text die meisten Suchwoerter enthaelt. */
         fun followJs(term: String): String {
             val q = JSONObject.quote(term.lowercase().replace('/', ' '))
+            // 1.0.32: Geizhals-Produkte jetzt auch als "/6000133848" (nur Nummer)
             // 1.0.31: Muster lockerer (a1234567.html auch ohne Bindestrich davor), "/" im Begriff wie Leerzeichen.
             // Nichts gefunden -> "x|<Anzahl Links>|<Beispiel-Link mit Suchwort>" fuer das Protokoll
             return """
@@ -183,7 +184,8 @@ class PageFetcher(private val ctx: Context) {
   var t = (as[i].innerText || as[i].getAttribute('title') || '').toLowerCase(), s = 0;
   for (var k = 0; k < w.length; k++) if (t.indexOf(w[k]) >= 0) s++;
   if (s > 0 && !ex) ex = h.replace(/^https?:\/\/[^\/]+/, '');
-  if (!/a\d{4,}\.html/.test(h)) continue;
+  var pa = h.replace(/^https?:\/\/[^\/]+/, '').split('?')[0];
+  if (!/a\d{4,}\.html/.test(h) && !/^\/\d{6,}\/?$/.test(pa)) continue;
   if (s > bs) { bs = s; best = h; }
  }
  return best || ('x|' + as.length + '|' + ex);

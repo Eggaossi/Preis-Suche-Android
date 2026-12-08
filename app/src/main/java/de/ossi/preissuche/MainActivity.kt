@@ -888,7 +888,7 @@ class MainActivity : BaseActivity() {
         if (o.doubtful) left.addView(checkTag(), lp(WRAP, WRAP).apply { topMargin = dp(3) })
         if (o.similar) left.addView(similarTag(), lp(WRAP, WRAP).apply { topMargin = dp(3) })
         left.addView(label(meta(o), 11.5f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(3) })
-        if (o.note.isNotBlank()) left.addView(label(o.note, 11f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(2) })
+        if (noteOf(o).isNotBlank()) left.addView(label(noteOf(o), 11f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(2) })
         row.addView(left, lp(0, WRAP, 1f))
         row.addView(glow(priceText(o.total, 22f, pal.acc), 10f, 0xD0), lp(WRAP, WRAP).apply { leftMargin = dp(8) })
         card.addView(row, lp(MATCH, WRAP).apply { topMargin = dp(3) })
@@ -929,7 +929,7 @@ class MainActivity : BaseActivity() {
             left.addView(tags, lp(WRAP, WRAP).apply { topMargin = dp(1) })
         }
         left.addView(label(meta(o), 10f, pal.muted).apply { maxLines = 2 }, lp(MATCH, WRAP).apply { topMargin = dp(1) })
-        if (o.note.isNotBlank()) left.addView(label(o.note, 10f, pal.warn).apply { maxLines = 2 },
+        if (noteOf(o).isNotBlank()) left.addView(label(noteOf(o), 10f, pal.warn).apply { maxLines = 2 },
             lp(MATCH, WRAP).apply { topMargin = dp(1) })
         row.addView(left, lp(0, WRAP, 1f))
         val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
@@ -988,4 +988,11 @@ class MainActivity : BaseActivity() {
         /** Laengste Seite fuer Bilder an Claude (mehr bringt nichts, kostet nur Tokens). */
         private const val IMAGE_MAX_PX = 1568
     }
+
+    /** 1.0.32: Hinweis der KI zum Versand weglassen, wenn der Versand bekannt ist
+     *  (vorher stand "Versand gratis" neben "Angebot ohne Versandangabe"). */
+    private fun noteOf(o: Offer): String =
+        if (o.shipping != null && Regex("versand|spedizion|shipping", RegexOption.IGNORE_CASE).containsMatchIn(o.note)) ""
+        else o.note
 }
+

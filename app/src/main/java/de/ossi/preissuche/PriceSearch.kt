@@ -312,8 +312,11 @@ Antworte NUR mit JSON:
         pages.forEach { p ->
             usage.note("${p.name}: " + when {
                 p.full -> "${p.text.length} Zeichen"
-                p.ok -> "nur ${p.text.length} Zeichen: \"" +
-                    p.text.replace(Regex("\\s+"), " ").take(Config.PAGE_SNIPPET_CHARS) + "\""
+                p.ok -> p.text.replace(Regex("\\s+"), " ").let { t ->
+                    // 1.0.32: auch das ENDE der Seite (dort steht oft "nessun risultato" oder eine Robot-Pruefung)
+                    "nur ${p.text.length} Zeichen: \"" + t.take(Config.PAGE_SNIPPET_CHARS) + "\" ... Ende: \"" +
+                        t.takeLast(Config.PAGE_SNIPPET_CHARS) + "\""
+                }
                 else -> "leer/blockiert ${p.error}".trim()
             } + if (p.note.isNotEmpty()) " | ${p.note}" else "")
         }
