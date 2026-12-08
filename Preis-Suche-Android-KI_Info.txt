@@ -297,6 +297,12 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   Gebaut als 1.0.28 (Build 27 scheiterte an der Signatur onRequestPermissionsResult). APK war 75 MB (ML Kit fuer
   4 Prozessoren) -> abiFilters arm64-v8a, neu gebaut.
   NUR gebaut, NICHT am Handy getestet.
+08.12.2026 Version 1.0.30 FEHLERBEHEBUNG:
+  - 1.0.29 am Handy: jede Suche "Fehler 400: `temperature` is deprecated for this model" (Haiku 5.5 nimmt
+    temperature nicht mehr an). "temperature": 0 beim Auslesen entfernt.
+  - post(): lehnt die API einen Zusatz-Schalter ab (thinking, temperature, top_p, top_k), wird er weggelassen und
+    neu gesendet (max. 3x) - damit stoppt so ein Fehler die Suche nicht mehr.
+  NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

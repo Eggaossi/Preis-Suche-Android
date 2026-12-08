@@ -405,7 +405,7 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
         val body = JSONObject()
             .put("model", opt.model.id)
             .put("max_tokens", Config.EXTRACT_MAX_TOKENS)
-            .put("temperature", 0)   // 1.0.26: gleiche Seiten -> gleiche Antwort (vorher fiel eBay mal weg, mal nicht)
+            // 1.0.30: "temperature" entfernt - Haiku 5.5 lehnt es ab (Fehler 400 "deprecated")
             .put("system", system)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", sb.toString())))
         val resp = post(body, opt.key, usage)
@@ -622,14 +622,23 @@ Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
      */
     private fun post(body: JSONObject, key: String, usage: Usage): JSONObject {
         if (!body.has("thinking")) body.put("thinking", JSONObject().put("type", "disabled"))
-        return try {
-            postNet(body, key, usage)
-        } catch (e: SearchException) {
-            if (e.code == 400 && (e.message ?: "").contains("thinking", true)) {
-                usage.note("API lehnt thinking-Schalter ab - ohne: " + (e.message ?: "").take(80))
-                body.remove("thinking")
-                postNet(body, key, usage)
-            } else throw e
+        // 1.0.30: lehnt die API einen Zusatz-Schalter ab (thinking, temperature, top_p ...), ihn weglassen und neu
+        var tries = 0
+        while (true) {
+            try {
+                return postNet(body, key, usage)
+            } catch (e: SearchException) {
+                val msg = e.message ?: ""
+                val bad = listOf("thinking", "temperature", "top_p", "top_k").firstOrNull {
+                    body.has(it) && msg.contains(it, true)
+                }
+                if (e.code != 400 || bad == null || tries >= 3) throw e
+                tries++
+                usage.note("API lehnt '$bad' ab - ohne: " + msg.take(80))
+                body.remove(bad)
+                if (bad == "thinking" && body.optInt("max_tokens") == Config.TERMS_MAX_TOKENS)
+                    body.put("max_tokens", Config.TERMS_MAX_TOKENS_FALLBACK)
+            }
         }
     }
 
