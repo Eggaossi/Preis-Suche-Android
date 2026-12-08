@@ -405,10 +405,15 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
 
 08.12.2026: 1.0.40 am Handy GETESTET (Shelly 1PM Gen3): BEOBACHTEN-Knopf, Knopf LISTE und Widget (Blueprint, Kopf, Stand,
   Zeile mit Preis) GEHEN. Hintergrund-Pruefung (JETZT PRUEFEN / Widget PRUEFEN) noch nicht getestet.
-GESAMMELT FUER DEN NAECHSTEN BUILD (1 von 6):
+08.12.2026: Widget PRUEFEN im Hintergrund GETESTET (Stand 14:32 -> 14:34, App zu) - WebViews laden auch ohne App.
+GESAMMELT FUER DEN NAECHSTEN BUILD (3 von 6):
   1. Geizhals-Versand gilt fuer Oesterreich (geizhals.at, hloc=eu): BESTER war "Elektroshop Wagner AT 12,05 Versand gratis"
      -> Versand nach Italien ist dort NICHT bekannt: Geizhals-Angebote mit versand null, ausser Italien steht dabei.
      Dazu: Geizhals-Haendler ohne Namen zeigte "SHOP PRUEFEN" + "Firmensitz Deutschland".
+  2. Beobachten: je Produkt SHOPS AUSWAEHLEN (Nutzer: "wenn ich auswaehlen koennte welche alles"): in LISTE je Produkt
+     Haken je Quelle (Trovaprezzi, Amazon.it, eBay.it ...); Widget zeigt je gewaehltem Shop eine Zeile mit Preis + Pfeil
+     (Pfeil je Shop). Konzept vor dem Bauen bestaetigen lassen.
+  3. Widget: ENTFERNEN je Produkt (Knopf X in der Zeile -> App fragt "Nicht mehr beobachten?").
 
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
