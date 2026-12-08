@@ -266,6 +266,13 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
       (PageFetcher.SCROLL_JS), danach Config.SCROLL_WAIT_MS 3 s. Leroy: erst 7 s warten, dann scrollen.
   (3) Begriffe: fehlende Marke ergaenzen, wenn SICHER bekannt (Alpha2 -> Grundfos, Z300-0dB -> MINIX).
   NUR gebaut, NICHT am Handy getestet. Suche dauert dadurch ca. 3-5 s laenger.
+08.12.2026: 1.0.24 am Handy GETESTET (Alpha2 25-40 180): Scrollen wirkt (eBay.de 10.044 statt 6.063, eBay.it 11.088,
+  Leroy Merlin zeigt jetzt "2 risultati"), Varianten einheitlich "aehnlich" (GO, Alpha1 L), Begriff mit "Grundfos",
+  14 s, 0,005 $. Ergebnis: echte Alpha2 25-40 180 nur Amazon.it 431,25 (TEUER-Warnung ok), Alpha1 L ab 154,03.
+  Geizhals weiter nur 2.539 Zeichen (Produktliste). FEHLER: Begriffe-Aufruf "Ich benoetige den Text ..." (max_tokens 300,
+  JSON kam zufaellig noch mit).
+08.12.2026 Version 1.0.25 (Fehlerbehebung): Begriffe-Regeln als "system", Eingabe allein als user-Nachricht.
+  NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

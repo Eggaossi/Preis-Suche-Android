@@ -185,9 +185,12 @@ object PriceSearch {
             .split(" ").take(4).joinToString(" ").ifBlank { q }
         return try {
             val m = Config.MODELS[0]
+            // 1.0.25: Regeln als "system", die Eingabe allein als Nachricht - vorher hielt Haiku die Eingabe mitten in
+            // der Anleitung fuer fehlenden Text und fragte nach ("Ich benoetige den Text ...")
             val prompt = """
-Mache aus diesem Text Suchbegriffe für Online-Shops (Amazon, eBay, Preisvergleiche):
-"$q"
+Du bekommst als Nachricht einen Produktnamen oder eine Produktbeschreibung, die jemand in eine Preis-Such-App getippt
+hat (auch kurze Modellbezeichnungen wie "Alpha2 25-40 180" sind vollständig). Mache daraus Suchbegriffe für
+Online-Shops (Amazon, eBay, Preisvergleiche).
 Je 1-4 Wörter, keine Klammern, keine Beschreibung. Marke + Modell behalten, wenn genannt. Fehlt die Marke und du
 kennst sie SICHER (z.B. "Alpha2 25-40 180" = Grundfos, "Z300-0dB" = MINIX), setze sie davor; sonst nichts erfinden.
 Nimm jeweils den GÄNGIGSTEN Begriff, unter dem Shops das Produkt verkaufen (wie in den Produkttiteln bei Amazon.it
@@ -205,7 +208,8 @@ Antworte NUR mit dem JSON, ohne Erklärung: {"de":"Suchbegriff deutsch","it":"Su
             // vermutlich alles im Denk-Block). Lehnt die API den Schalter ab, einmal ohne ihn.
             val body = JSONObject().put("model", m.id).put("max_tokens", Config.TERMS_MAX_TOKENS)
                 .put("thinking", JSONObject().put("type", "disabled"))
-                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+                .put("system", prompt)
+                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", q)))
             val resp = try { post(body, key, usage) } catch (e: Exception) {
                 usage.note("ohne thinking-Schalter neu: " + (e.message ?: "").take(80))
                 body.remove("thinking"); body.put("max_tokens", Config.TERMS_MAX_TOKENS_FALLBACK); post(body, key, usage)
