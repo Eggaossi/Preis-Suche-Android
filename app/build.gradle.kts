@@ -16,6 +16,8 @@ android {
         targetSdk = 35
         versionCode = buildNr
         versionName = "1.0.$buildNr"
+        // 1.0.28: nur 64-bit-ARM (alle aktuellen Handys) - ML Kit bringt sonst Bibliotheken fuer 4 Prozessoren mit (75 MB)
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     // Feste Signatur (Keystore im Repo), damit Updates ueber die alte Version gehen

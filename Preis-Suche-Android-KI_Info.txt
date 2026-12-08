@@ -294,6 +294,8 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
     antippen = an/aus (Reihenfolge des Antippens, "Type/Typ/Tipo/Model..." vorne weg), Feld SUCHEN NACH bearbeitbar,
     DAS SUCHEN, "Mit KI erkennen" (= Foto wie bisher), "Neu scannen".
   - Neu: Berechtigung CAMERA (Abfrage beim ersten Scan), Abhaengigkeiten activity-ktx 1.9.3, camera-* 1.4.2.
+  Gebaut als 1.0.28 (Build 27 scheiterte an der Signatur onRequestPermissionsResult). APK war 75 MB (ML Kit fuer
+  4 Prozessoren) -> abiFilters arm64-v8a, neu gebaut.
   NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
