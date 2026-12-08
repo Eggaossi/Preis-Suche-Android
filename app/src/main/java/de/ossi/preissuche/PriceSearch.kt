@@ -188,7 +188,8 @@ object PriceSearch {
             val prompt = """
 Mache aus diesem Text Suchbegriffe für Online-Shops (Amazon, eBay, Preisvergleiche):
 "$q"
-Je 1-4 Wörter, keine Klammern, keine Beschreibung. Marke + Modell behalten, wenn genannt.
+Je 1-4 Wörter, keine Klammern, keine Beschreibung. Marke + Modell behalten, wenn genannt. Fehlt die Marke und du
+kennst sie SICHER (z.B. "Alpha2 25-40 180" = Grundfos, "Z300-0dB" = MINIX), setze sie davor; sonst nichts erfinden.
 Nimm jeweils den GÄNGIGSTEN Begriff, unter dem Shops das Produkt verkaufen (wie in den Produkttiteln bei Amazon.it
 bzw. Amazon.de), keinen umschreibenden oder erfundenen Ausdruck.
 "art": werkzeug (Werkzeug, Heimwerken, Haushalt, Garten), technik (Elektronik, Elektro, Haushaltsgeraete, Kamera),
@@ -332,8 +333,9 @@ REGELN:
 - Nur Angebote, die zum gesuchten Produkt passen. Kein Zubehör/Verbrauchsmaterial dafür, keine ganz anderen Produkte.
   Ist das Produkt nur als Art bekannt (keine Marke), nimm passende Produkte dieser Art mit "aehnlich": true.
   "aehnlich": false, wenn Modell/Typbezeichnung gleich ist (z.B. "Alpha2 25-40 180"), auch wenn der Hersteller im
-  Angebot fehlt oder anders geschrieben ist. "aehnlich": true nur bei anderer Baugroesse/Variante/Serie oder
-  Nachbau ("kompatibel", "Ersatz fuer").
+  Angebot fehlt oder anders geschrieben ist. "aehnlich": true bei anderer Baugroesse/Serie, Nachbau ("kompatibel",
+  "Ersatz fuer") und IMMER bei einem Zusatz im Modellnamen, der in der Suche fehlt (z.B. "GO", "N", "L", "PRO", "Plus",
+  "Mini") - dann "hinweis" z.B. "Variante GO". Gleiche Angebote immer gleich einstufen, egal von welcher Seite.
 - Zustand: $zustand. Bei eBay keine laufenden Auktionen ("Sofort-Kaufen" ist ok); "verkaeufer": gewerblich/privat wenn erkennbar.
 - Preis in Euro so wie angezeigt. "versand": Versandkosten nach $land, wenn auf der Seite steht (z.B. "spedizione gratuita" = 0,
   "+ 4,90 € spedizione", "Versand nach Italien"); sonst null. Bei amazon.de: Lieferung nach $land nur, wenn erkennbar.

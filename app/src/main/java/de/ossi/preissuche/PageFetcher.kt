@@ -82,6 +82,14 @@ class PageFetcher(private val ctx: Context) {
                         return
                     }
                     // Seiten laden Preise oft per JavaScript nach: kurz warten, dann Text holen
+                    if (l.scroll) {
+                        // 1.0.24: nach unten scrollen (in 4 Schritten), damit nachgeladene Treffer kommen, dann lesen
+                        handler.postDelayed({
+                            try { view.evaluateJavascript(SCROLL_JS, null) } catch (_: Exception) { }
+                            handler.postDelayed({ grab(view, i, l, js, ::finish) }, Config.SCROLL_WAIT_MS)
+                        }, l.waitMs ?: Config.PAGE_SETTLE_MS)
+                        return
+                    }
                     handler.postDelayed({ grab(view, i, l, js, ::finish) }, l.waitMs ?: Config.PAGE_SETTLE_MS)
                 }
             }
@@ -123,6 +131,11 @@ class PageFetcher(private val ctx: Context) {
     }
 
     companion object {
+        /** In 4 Schritten bis ganz nach unten scrollen (Treffer werden beim Scrollen nachgeladen). */
+        const val SCROLL_JS = "(function(){var i=0;var t=setInterval(function(){i++;" +
+            "var h=Math.max(document.body.scrollHeight,document.documentElement.scrollHeight);" +
+            "window.scrollTo(0,h*i/4);if(i>=4)clearInterval(t);},400);return 'ok';})()"
+
         /** Suchfeld fuellen und absenden (fuer Seiten ohne Such-Adresse). */
         fun fillJs(term: String): String {
             val q = JSONObject.quote(term)

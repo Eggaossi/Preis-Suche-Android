@@ -5,8 +5,10 @@ import java.net.URLEncoder
 /** Such-Links der Preisvergleiche und Marktplaetze (fuer Claude zum Oeffnen und fuer "Selbst schauen"). */
 object ShopLinks {
     /** fill = Suchbegriff, den die App ins Suchfeld tippt (Seiten ohne Such-Adresse, z.B. second-hand.it).
-     *  waitMs = eigene Wartezeit nach dem Laden (langsame Seiten wie Leroy Merlin), sonst Config.PAGE_SETTLE_MS. */
-    class Link(val name: String, val url: String, val fill: String? = null, val waitMs: Long? = null)
+     *  waitMs = eigene Wartezeit nach dem Laden (langsame Seiten wie Leroy Merlin), sonst Config.PAGE_SETTLE_MS.
+     *  scroll = vor dem Lesen nach unten scrollen (Seiten laden weitere Treffer erst beim Scrollen, 1.0.24). */
+    class Link(val name: String, val url: String, val fill: String? = null, val waitMs: Long? = null,
+               val scroll: Boolean = false)
 
     private fun enc(s: String) = URLEncoder.encode(s.trim(), "UTF-8")
 
@@ -53,12 +55,12 @@ object ShopLinks {
             Link("Amazon.de", "https://www.amazon.de/s?k=${enc(de)}"),
             // eBay: nur Sofort-Kaufen (LH_BIN=1), Sortierung "Beste Ergebnisse" (1.0.22, vorher _sop=15 billigste
             // zuerst = Zubehoer/Ersatzteile vorne, echte Geraete ausserhalb der geladenen Seite)
-            Link("eBay.it", "https://www.ebay.it/sch/i.html?_nkw=${enc(it)}&LH_BIN=1$ebayCond"),
-            Link("eBay.de", "https://www.ebay.de/sch/i.html?_nkw=${enc(de)}&LH_BIN=1$ebayCond"),
-            Link("Geizhals", "https://geizhals.at/?fs=${enc(de)}"),
+            Link("eBay.it", "https://www.ebay.it/sch/i.html?_nkw=${enc(it)}&LH_BIN=1$ebayCond", scroll = true),
+            Link("eBay.de", "https://www.ebay.de/sch/i.html?_nkw=${enc(de)}&LH_BIN=1$ebayCond", scroll = true),
+            Link("Geizhals", "https://geizhals.at/?fs=${enc(de)}", scroll = true),
             // je nach Produktart
             if (tool || other) Link("Leroy Merlin.it", "https://www.leroymerlin.it/search?q=${enc(it)}",
-                waitMs = Config.SLOW_PAGE_WAIT_MS) else null,
+                waitMs = Config.SLOW_PAGE_WAIT_MS, scroll = true) else null,
             if (tech || pc) Link("Cyberport", "https://www.cyberport.de/tools/search-results.html?q=${enc(de)}") else null,
             if (pc) Link("asgoodasnew", "https://asgoodasnew.de/index.php?cl=search&searchparam=${enc(de)}") else null,
             Link("AliExpress", "https://it.aliexpress.com/w/wholesale-${dash(it)}.html"),

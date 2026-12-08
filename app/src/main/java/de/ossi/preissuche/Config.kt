@@ -78,6 +78,8 @@ object Config {
     const val FILL_WAIT_MS = 4000L
     /** 1.0.22: Wartezeit fuer langsame Seiten (Leroy Merlin laedt die Trefferliste spaet nach) */
     const val SLOW_PAGE_WAIT_MS = 7000L
+    /** 1.0.24: nach dem Scrollen so lange warten, bis nachgeladene Treffer da sind */
+    const val SCROLL_WAIT_MS = 3000L
     /** Auslesen der Seiten: Antwort darf lang sein (bis 12 Angebote). */
     const val EXTRACT_MAX_TOKENS = 12000
     /** Hoechstens so viele Angebote insgesamt (je Seite 3, abwechselnd nach Seiten). */

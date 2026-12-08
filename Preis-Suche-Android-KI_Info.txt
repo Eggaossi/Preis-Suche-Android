@@ -259,6 +259,13 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   aus DE), eBay.de privat 295,95 mit Bewertung (winter-100, 1345, 100 %). Offen: "GO"-Variante mal aehnlich, mal nicht;
   Leroy Merlin weiter nur 2.911 Zeichen; Geizhals nur Produktliste (8 Produkte, keine Haendlerpreise); eBay.it-Bewertung
   einer Angebotsseite nur 527 Zeichen.
+08.12.2026 Version 1.0.24 (Nutzer: "Ja bau"):
+  (1) Prompt Auslesen: Zusatz im Modellnamen, der in der Suche fehlt (GO, N, L, PRO, Plus, Mini) = IMMER "aehnlich" mit
+      hinweis "Variante ..."; gleiche Angebote von allen Seiten gleich einstufen.
+  (2) ShopLinks.Link.scroll: eBay.it/.de, Geizhals, Leroy Merlin werden vor dem Lesen in 4 Schritten nach unten gescrollt
+      (PageFetcher.SCROLL_JS), danach Config.SCROLL_WAIT_MS 3 s. Leroy: erst 7 s warten, dann scrollen.
+  (3) Begriffe: fehlende Marke ergaenzen, wenn SICHER bekannt (Alpha2 -> Grundfos, Z300-0dB -> MINIX).
+  NUR gebaut, NICHT am Handy getestet. Suche dauert dadurch ca. 3-5 s laenger.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).
