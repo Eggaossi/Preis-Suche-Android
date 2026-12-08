@@ -246,6 +246,14 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
       mit TERMS_MAX_TOKENS_FALLBACK 1000 (Protokoll "ohne thinking-Schalter neu"). Protokoll zeigt jetzt die Block-Typen
       der Antwort, z.B. "end_turn [text]".
   NUR gebaut, NICHT am Handy getestet.
+08.12.2026: 1.0.22 am Handy GETESTET: eBay.it jetzt 9.715 Zeichen (vorher 5.690), Begriffe mit thinking disabled
+  73 Tokens "end_turn [text]" (Schalter geht), ABER Haiku fragte auf Englisch nach statt JSON; Leroy Merlin trotz 7 s nur
+  2.911 Zeichen (Seitenkopf). FEHLER: Auslesen max_tokens 12.000 mit LEERER Antwort -> "keine lesbare Liste" (Denk-Block).
+08.12.2026 Version 1.0.23 (Fehlerbehebung, sofort gebaut):
+  (1) PriceSearch.post: JEDER Aufruf mit "thinking": {"type":"disabled"}; bei 400 mit "thinking" einmal ohne.
+  (2) Begriffe-Prompt: unbekanntes Produkt -> Text unveraendert, art sonst, nie nachfragen, nur JSON.
+  Leroy Merlin weiter offen (laedt Trefferliste vermutlich erst beim Scrollen/anders).
+  NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

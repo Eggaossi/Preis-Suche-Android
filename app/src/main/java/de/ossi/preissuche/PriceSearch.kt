@@ -196,6 +196,8 @@ pc (Computer, Notebook, PC-Teile, Handy, Tablet, Smartwatch) oder sonst.
 Beispiele für "art": Mini-PC, Notebook, Grafikkarte, SSD, Handy, iPhone, Tablet = pc; Lötkolben, Multimeter, Kopfhörer,
 Fernseher, Kaffeemaschine = technik; Schleifklotz, Akkuschrauber, Zange, Dübel = werkzeug. Kennst du ein Modell
 (z.B. "MINIX Z300-0dB" = Mini-PC), nimm die Art des Produkts.
+Kennst du das Produkt nicht oder ist der Text unklar: nimm den Text unverändert als Begriff ("de" und "it") und
+"art":"sonst". NIE nachfragen, NIE Erklärungen, auf Deutsch nichts schreiben ausser dem JSON.
 Antworte NUR mit dem JSON, ohne Erklärung: {"de":"Suchbegriff deutsch","it":"Suchbegriff italienisch","art":"pc"}
 """.trim()
             // 1.0.22: ohne "Nachdenken" - vorher kam einmal max_tokens mit LEERER Antwort (1000 Tokens verbraucht,
@@ -603,8 +605,26 @@ Antworte am Ende NUR mit diesem JSON, ohne Text davor oder danach:
         return sb.toString()
     }
 
-    /** Bei Netzfehler (Server nicht gefunden / keine Verbindung) einmal nach kurzer Pause neu versuchen. */
+    /**
+     * Bei Netzfehler (Server nicht gefunden / keine Verbindung) einmal nach kurzer Pause neu versuchen.
+     * 1.0.23: JEDER Aufruf ohne "Nachdenken" (thinking disabled) - Haiku 5.5 hatte beim Auslesen alle 12.000 Tokens
+     * im versteckten Denk-Block verbraucht, Antwort leer. Lehnt die API den Schalter ab (400 mit "thinking"),
+     * einmal ohne ihn.
+     */
     private fun post(body: JSONObject, key: String, usage: Usage): JSONObject {
+        if (!body.has("thinking")) body.put("thinking", JSONObject().put("type", "disabled"))
+        return try {
+            postNet(body, key, usage)
+        } catch (e: SearchException) {
+            if (e.code == 400 && (e.message ?: "").contains("thinking", true)) {
+                usage.note("API lehnt thinking-Schalter ab - ohne: " + (e.message ?: "").take(80))
+                body.remove("thinking")
+                postNet(body, key, usage)
+            } else throw e
+        }
+    }
+
+    private fun postNet(body: JSONObject, key: String, usage: Usage): JSONObject {
         return try {
             postOnce(body, key, usage)
         } catch (e: NetRetry) {
