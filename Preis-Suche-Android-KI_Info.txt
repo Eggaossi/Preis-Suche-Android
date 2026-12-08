@@ -316,7 +316,19 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   - Protokoll: bei kurzen Seiten auch das ENDE des Textes (Trovaprezzi: keine Treffer oder Robot-Pruefung?).
   - Anzeige: KI-Hinweis zum Versand (versand/spedizion/shipping) wird weggelassen, wenn der Versand bekannt ist
     (vorher "Versand gratis" + "Angebot ohne Versandangabe" gleichzeitig), MainActivity.noteOf().
-  NUR gebaut, NICHT am Handy getestet. Unsicher: ob "/6000133848" wirklich ein Produkt-Link ist.
+  GETESTET am Handy: Geizhals springt jetzt auf die Produktseite ("Produkt geoeffnet: 6327131345..."), 10 Angebote.
+  Trovaprezzi: Seitenende = Cookie-Abfrage ("ACCETTA I COOKIE"). Scan live: Liste springt zu schnell (Nutzer).
+08.12.2026 Version 1.0.33 (Nutzer: "Ohne mok bau", Wunsch: Standbild, dann Code waehlen):
+  - Scan: Knopf STANDBILD friert das Bild ein (PreviewView.bitmap), liest es neu (Felder liegen genau), Felder auf
+    dem Bild oder in der Liste antippen (hell = gewaehlt), Knoepfe NEUES FOTO / ÜBERNEHMEN. Gewaehlt -> Extra
+    "pick", MainActivity setzt den Begriff und sucht sofort (nur QR-Link -> Seite oeffnen). Nichts gewaehlt ->
+    alles in den alten Dialog SCAN-ERGEBNIS. Einziger EAN wird vorgewaehlt.
+  - Scan: Merkhilfe immer sichtbar "EAN (13 Ziffern) = Produktnummer ... andere oft Seriennummern", jeder Code mit
+    Erklaerung (EAN = Produktnummer, Code = oft Seriennummer). Live-Liste haelt 3 s statt 1,5 s.
+  - Trovaprezzi: Cookie-Abfrage wird ABGELEHNT (Knopf rifiuta/continua senza/reject..., nie annehmen), Protokoll
+    "Cookies: abgelehnt (...)" oder "kein Ablehnen-Knopf, gesehen: ...".
+  - Suchbegriff: Anfuehrungszeichen am Anfang/Ende werden entfernt („ " « » ' usw.).
+  NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

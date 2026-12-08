@@ -408,6 +408,16 @@ class MainActivity : BaseActivity() {
         if (requestCode == REQ_SCAN) {
             val codes = data?.getStringArrayListExtra("codes").orEmpty()
             val lines = data?.getStringArrayListExtra("lines").orEmpty()
+            // 1.0.33: im Standbild gewaehlt -> gleich suchen (QR mit Link: Seite oeffnen)
+            if (data?.getBooleanExtra("pick", false) == true) {
+                val vals = codes.map { it.substringAfter("|") }
+                val url = vals.firstOrNull { it.startsWith("http://") || it.startsWith("https://") }
+                if (url != null && lines.isEmpty() && vals.size == 1) { openUrl(url); return }
+                val q = (vals.filter { !it.startsWith("http") } + lines.map { cleanLine(it) })
+                    .filter { it.isNotBlank() }.joinToString(" ")
+                if (q.isNotBlank()) { field.setText(q); field.setSelection(q.length); startSearch() }
+                return
+            }
             if (codes.isNotEmpty() || lines.isNotEmpty()) showScanResult(codes, lines)
             return
         }
@@ -472,7 +482,10 @@ class MainActivity : BaseActivity() {
 
     private fun startSearch() {
         if (searching) return
-        val q = field.text.toString().trim()
+        // 1.0.33: Anfuehrungszeichen am Anfang/Ende weg (z.B. „Atmos PICO plus 25/1-6)
+        val q = field.text.toString().trim().trim('"', '\'', '\u201E', '\u201C', '\u201D', '\u201A', '\u2018', '\u2019',
+            '\u00AB', '\u00BB').trim()
+        if (q != field.text.toString()) { field.setText(q); field.setSelection(q.length) }
         val img = pendingImage
         if (q.isBlank() && img == null) {
             toast("Bitte ein Produkt eingeben oder ein Bild wählen")

@@ -23,6 +23,8 @@ import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.WindowInsets
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -57,6 +59,9 @@ import kotlin.math.roundToInt
  * Nur was im Fenster liegt, zaehlt. ÜBERNEHMEN gibt Zeilen und Codes an MainActivity zurueck (Auswahl dort).
  * Kamera-, Zoom- und Fokus-Teil uebernommen aus Foto-Uebersetzer-Android (dort am Handy getestet).
  * Rueckgabe: Extras "lines" (Textzeilen, oben nach unten) und "codes" ("ART|Wert", z.B. "EAN|5712608550164").
+ * 1.0.33 STANDBILD: Knopf STANDBILD friert das Bild ein (PreviewView.bitmap), liest es nochmal ganz genau,
+ * die Felder werden angetippt (hell = gewaehlt). ÜBERNEHMEN gibt nur die gewaehlten zurueck + Extra "pick"=true
+ * (MainActivity sucht dann gleich). Codes mit Erklaerung: EAN = Produktnummer, andere oft Seriennummer.
  */
 class ScanActivity : ComponentActivity() {
     private lateinit var pal: Pal
@@ -79,6 +84,15 @@ class ScanActivity : ComponentActivity() {
     private var curCodes: List<String> = emptyList()
     private var shownKey = ""
     private var zoomed = false
+    // 1.0.33 Standbild
+    private class Item(val r: RectF, val code: Boolean, val value: String, var sel: Boolean = false)
+    private var frozen = false
+    private val items = ArrayList<Item>()
+    private lateinit var still: ImageView
+    private lateinit var title: TextView
+    private lateinit var hintLbl: TextView
+    private lateinit var mainBtn: TextView
+    private lateinit var againBtn: TextView
 
     private fun dp(v: Float): Int = (v * resources.displayMetrics.density).roundToInt()
 
@@ -105,6 +119,8 @@ class ScanActivity : ComponentActivity() {
 
         preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
         root.addView(preview, FrameLayout.LayoutParams(MATCH, MATCH))
+        still = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY; visibility = View.GONE }
+        root.addView(still, FrameLayout.LayoutParams(MATCH, MATCH))
         overlay = ScanOverlay(this, pal.acc, pal.warn)
         root.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
 
@@ -163,18 +179,35 @@ class ScanActivity : ComponentActivity() {
             setPadding(dp(16f), dp(12f), dp(16f), dp(14f))
             background = rounded(alpha(pal.panel, 0xF0), pal.acc, 16f)
         }
-        panel.addView(label("IM FENSTER ERKANNT (live)", 11f, pal.acc, true).apply { letterSpacing = 0.08f })
+        title = label("IM FENSTER ERKANNT (live)", 11f, pal.acc, true).apply { letterSpacing = 0.08f }
+        panel.addView(title)
         liveList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        panel.addView(liveList, LinearLayout.LayoutParams(MATCH, dp(132f)).apply { topMargin = dp(6f) })
-        panel.addView(label("Zwei Finger oder Schieber = Zoom, Antippen = scharf", 11f, pal.muted),
+        panel.addView(ScrollView(this).apply { addView(liveList) },
+            LinearLayout.LayoutParams(MATCH, dp(132f)).apply { topMargin = dp(6f) })
+        // 1.0.33: Merkhilfe immer sichtbar
+        panel.addView(label("EAN (13 Ziffern) = Produktnummer, damit finden die Shops das Produkt. " +
+            "Andere Strichcodes sind oft Seriennummern.", 11f, pal.warn),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4f) })
-        panel.addView(label("ÜBERNEHMEN", 16f, pal.accTxt, true).apply {
+        hintLbl = label("Zwei Finger oder Schieber = Zoom, Antippen = scharf", 11f, pal.muted)
+        panel.addView(hintLbl, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(2f) })
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        againBtn = label("NEUES FOTO", 14f, pal.acc, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12f), 0, dp(12f))
+            background = rounded(alpha(pal.acc, 0x18), pal.acc, 24f)
+            visibility = View.GONE
+            setOnClickListener { unfreeze() }
+        }
+        btnRow.addView(againBtn, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8f) })
+        mainBtn = label("STANDBILD", 16f, pal.accTxt, true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.1f
             setPadding(0, dp(12f), 0, dp(12f))
             background = rounded(pal.acc, null, 24f)
-            setOnClickListener { take() }
-        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10f) })
+            setOnClickListener { if (frozen) take() else freeze() }
+        }
+        btnRow.addView(mainBtn, LinearLayout.LayoutParams(0, WRAP, 1.4f))
+        panel.addView(btnRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10f) })
         root.addView(panel, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply {
             setMargins(dp(12f), 0, dp(12f), dp(12f))
         })
@@ -209,6 +242,10 @@ class ScanActivity : ComponentActivity() {
             }
         })
         overlay.setOnTouchListener { v, e ->
+            if (frozen) {
+                if (e.actionMasked == MotionEvent.ACTION_UP) { tapAt(e.x, e.y); v.performClick() }
+                return@setOnTouchListener true
+            }
             zoomDet.onTouchEvent(e)
             if (e.actionMasked == MotionEvent.ACTION_DOWN) zoomed = false
             if (e.actionMasked == MotionEvent.ACTION_UP) {
@@ -287,7 +324,7 @@ class ScanActivity : ComponentActivity() {
     private fun analyse(p: ImageProxy) {
         val now = SystemClock.elapsedRealtime()
         val media = p.image
-        if (media == null || busy || now - lastRun < SCAN_INTERVAL_MS) { p.close(); return }
+        if (media == null || busy || frozen || now - lastRun < SCAN_INTERVAL_MS) { p.close(); return }
         busy = true
         lastRun = now
         val rot = p.imageInfo.rotationDegrees
@@ -319,7 +356,7 @@ class ScanActivity : ComponentActivity() {
     }
 
     private fun found(text: Text?, codes: List<Barcode>, bw: Int, bh: Int) {
-        if (isFinishing || overlay.width == 0) return
+        if (isFinishing || overlay.width == 0 || frozen) return
         val fr = overlay.frame
         val lineBoxes = ArrayList<Pair<RectF, String>>()
         text?.textBlocks?.forEach { b ->
@@ -338,6 +375,7 @@ class ScanActivity : ComponentActivity() {
             val raw = c.rawValue?.trim().orEmpty()
             if (raw.isNotEmpty() && fr.contains(v.centerX(), v.centerY())) codeBoxes.add(v to codeTag(c) + "|" + raw)
         }
+        // 1.0.33: nur Felder IM Fenster zeichnen (vorher auch rechts ausserhalb)
         overlay.show(lineBoxes.map { it.first }, codeBoxes.map { it.first })
         val lines = lineBoxes.map { it.second }.distinct()
         val cds = codeBoxes.map { it.second }.distinct()
@@ -359,6 +397,13 @@ class ScanActivity : ComponentActivity() {
         else -> "Code"
     }
 
+    /** 1.0.33: Erklaerung zum Code (EAN = Produktnummer, sonst oft Seriennummer). */
+    private fun codeInfo(tag: String): String = when (tag) {
+        "EAN" -> "Produktnummer, zum Suchen am besten"
+        "QR" -> "Link oder Text"
+        else -> "oft Seriennummer, meist unbrauchbar"
+    }
+
     private fun showLive(lines: List<String>, codes: List<String>) {
         val key = (codes + lines).joinToString("\n")
         if (key == shownKey && liveList.childCount > 0) return
@@ -370,12 +415,127 @@ class ScanActivity : ComponentActivity() {
         }
         codes.forEach { c ->
             val (tag, v) = c.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
-            liveList.addView(label("$tag $v", 15f, pal.warn, true).apply { maxLines = 1 })
+            liveList.addView(label("$tag $v  · ${codeInfo(tag)}", 14f, if (tag == "EAN") pal.warn else pal.muted,
+                tag == "EAN").apply { maxLines = 1 })
         }
         lines.forEach { liveList.addView(label(it, 15f, pal.fg).apply { maxLines = 1 }) }
     }
 
+    // ---------- 1.0.33 Standbild ----------
+
+    private fun freeze() {
+        val bmp = try { preview.bitmap } catch (_: Exception) { null }
+        if (bmp == null) { Toast.makeText(this, "Kamera noch nicht bereit", Toast.LENGTH_SHORT).show(); return }
+        frozen = true
+        if (torch) toggleLight()
+        still.setImageBitmap(bmp)
+        still.visibility = View.VISIBLE
+        items.clear()
+        overlay.showItems(emptyList(), true)
+        title.text = "STANDBILD - LESE ..."
+        hintLbl.text = "Felder auf dem Bild oder in der Liste antippen (hell = gewaehlt)"
+        mainBtn.text = "ÜBERNEHMEN"
+        againBtn.visibility = View.VISIBLE
+        liveList.removeAllViews()
+        shownKey = ""
+        try {
+            // Bild hat genau die Groesse der Ansicht -> Felder liegen ohne Umrechnung richtig
+            val input = InputImage.fromBitmap(bmp, 0)
+            val t1 = textRec.process(input)
+            val t2 = barRec.process(input)
+            Tasks.whenAllComplete(t1, t2).addOnCompleteListener(ContextCompat.getMainExecutor(this)) {
+                if (!frozen) return@addOnCompleteListener
+                val all = ArrayList<Item>()
+                if (t2.isSuccessful) t2.result.orEmpty().forEach { c ->
+                    val b = c.boundingBox ?: return@forEach
+                    val raw = c.rawValue?.trim().orEmpty()
+                    if (raw.isNotEmpty()) all.add(Item(RectF(b), true, codeTag(c) + "|" + raw))
+                }
+                if (t1.isSuccessful) t1.result?.textBlocks?.forEach { bl ->
+                    bl.lines.forEach { l ->
+                        val b = l.boundingBox ?: return@forEach
+                        val t = l.text.trim()
+                        if (t.isNotEmpty()) all.add(Item(RectF(b), false, t))
+                    }
+                }
+                val fr = overlay.frame
+                val inFrame = all.filter { fr.contains(it.r.centerX(), it.r.centerY()) }
+                items.addAll(if (inFrame.isNotEmpty()) inFrame else all)
+                items.sortWith(compareBy({ !it.code }, { it.r.top }, { it.r.left }))
+                // nur ein EAN da -> schon gewaehlt (meist das Richtige)
+                items.filter { it.code && it.value.startsWith("EAN|") }.singleOrNull()?.sel = true
+                title.text = if (items.isEmpty()) "STANDBILD - NICHTS ERKANNT" else "STANDBILD - ${items.size} FELDER"
+                refreshFrozen()
+            }
+        } catch (_: Exception) {
+            title.text = "STANDBILD - NICHT LESBAR"
+        }
+    }
+
+    private fun unfreeze() {
+        frozen = false
+        items.clear()
+        still.visibility = View.GONE
+        still.setImageDrawable(null)
+        overlay.showItems(emptyList(), false)
+        overlay.show(emptyList(), emptyList())
+        title.text = "IM FENSTER ERKANNT (live)"
+        hintLbl.text = "Zwei Finger oder Schieber = Zoom, Antippen = scharf"
+        mainBtn.text = "STANDBILD"
+        againBtn.visibility = View.GONE
+        shownKey = ""
+        curLines = emptyList(); curCodes = emptyList()
+        showLive(emptyList(), emptyList())
+    }
+
+    private fun tapAt(x: Float, y: Float) {
+        val pad = 8f * resources.displayMetrics.density
+        val hit = items.filter { RectF(it.r.left - pad, it.r.top - pad, it.r.right + pad, it.r.bottom + pad).contains(x, y) }
+            .minByOrNull { it.r.width() * it.r.height() } ?: return
+        hit.sel = !hit.sel
+        refreshFrozen()
+    }
+
+    private fun refreshFrozen() {
+        overlay.showItems(items.map { Triple(it.r, it.code, it.sel) }, true)
+        liveList.removeAllViews()
+        if (items.isEmpty()) {
+            liveList.addView(label("Nichts erkannt - NEUES FOTO, naeher ran oder zoomen", 14f, pal.muted))
+            return
+        }
+        items.forEach { it0 ->
+            val txt = if (it0.code) {
+                val tag = it0.value.substringBefore("|")
+                "$tag ${it0.value.substringAfter("|")}  · ${codeInfo(tag)}"
+            } else it0.value
+            val col = if (it0.code && it0.value.startsWith("EAN|")) pal.warn else if (it0.code) pal.muted else pal.fg
+            liveList.addView(label(txt, 14f, col, it0.sel).apply {
+                maxLines = 2
+                setPadding(dp(8f), dp(5f), dp(8f), dp(5f))
+                background = rounded(alpha(pal.acc, if (it0.sel) 0x48 else 0x00), if (it0.sel) pal.acc else null, 8f)
+                setOnClickListener { it0.sel = !it0.sel; refreshFrozen() }
+            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(3f) })
+        }
+    }
+
     private fun take() {
+        if (frozen) {
+            if (items.isEmpty()) { Toast.makeText(this, "Nichts erkannt", Toast.LENGTH_SHORT).show(); return }
+            val sel = items.filter { it.sel }
+            if (sel.isEmpty()) {
+                // nichts gewaehlt -> alles zur Auswahl in die Suche-Seite (wie bisher)
+                done(items.filter { !it.code }.sortedBy { it.r.top }.map { it.value }.distinct(),
+                    items.filter { it.code }.map { it.value }.distinct())
+                return
+            }
+            setResult(RESULT_OK, Intent()
+                .putExtra("pick", true)
+                .putStringArrayListExtra("lines", ArrayList(sel.filter { !it.code }.sortedWith(
+                    compareBy({ it.r.top }, { it.r.left })).map { it.value }))
+                .putStringArrayListExtra("codes", ArrayList(sel.filter { it.code }.map { it.value })))
+            finish()
+            return
+        }
         if (curLines.isEmpty() && curCodes.isEmpty()) {
             Toast.makeText(this, "Noch nichts im Fenster erkannt", Toast.LENGTH_SHORT).show()
             return
@@ -442,7 +602,7 @@ class ScanActivity : ComponentActivity() {
         private const val ANALYSE_W = 1280
         private const val ANALYSE_H = 960
         private const val SCAN_INTERVAL_MS = 350L
-        private const val HOLD_MS = 1500L
+        private const val HOLD_MS = 3000L   // 1.0.33: vorher 1,5 s (Liste sprang zu schnell)
     }
 }
 
@@ -465,6 +625,11 @@ class ScanOverlay(ctx: Context, private val acc: Int, private val warn: Int) : V
 
     fun show(t: List<RectF>, c: List<RectF>) { texts = t; codes = c; invalidate() }
 
+    // 1.0.33 Standbild: Felder mit Auswahl (r, istCode, gewaehlt); frozenMode = anderer Hinweis
+    private var picks: List<Triple<RectF, Boolean, Boolean>> = emptyList()
+    private var frozenMode = false
+    fun showItems(p: List<Triple<RectF, Boolean, Boolean>>, fz: Boolean) { picks = p; frozenMode = fz; invalidate() }
+
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
         val fw = w * 0.82f
@@ -486,8 +651,22 @@ class ScanOverlay(ctx: Context, private val acc: Int, private val warn: Int) : V
         c.drawLine(f.right, f.top, f.right - l, f.top, corner); c.drawLine(f.right, f.top, f.right, f.top + l, corner)
         c.drawLine(f.left, f.bottom, f.left + l, f.bottom, corner); c.drawLine(f.left, f.bottom, f.left, f.bottom - l, corner)
         c.drawLine(f.right, f.bottom, f.right - l, f.bottom, corner); c.drawLine(f.right, f.bottom, f.right, f.bottom - l, corner)
-        c.drawText("Fenster auf Text oder Strichcode halten", w / 2f, f.top - 10f * d, hint)
+        c.drawText(if (frozenMode) "Felder antippen, die gesucht werden sollen" else "Fenster auf Text oder Strichcode halten",
+            w / 2f, f.top - 10f * d, hint)
         val r = 4f * d
+        if (frozenMode) {
+            for ((b, isCode, sel) in picks) {
+                val col = if (isCode) warn else acc
+                box.color = col
+                box.strokeWidth = (if (sel) 3f else 1.5f) * d
+                fill.color = Color.argb(if (sel) 110 else 30, Color.red(col), Color.green(col), Color.blue(col))
+                val bb = RectF(b.left - 3 * d, b.top - 3 * d, b.right + 3 * d, b.bottom + 3 * d)
+                c.drawRoundRect(bb, r, r, fill)
+                c.drawRoundRect(bb, r, r, box)
+            }
+            box.strokeWidth = 2f * d
+            return
+        }
         for ((list, col) in listOf(texts to acc, codes to warn)) {
             box.color = col
             fill.color = Color.argb(46, Color.red(col), Color.green(col), Color.blue(col))

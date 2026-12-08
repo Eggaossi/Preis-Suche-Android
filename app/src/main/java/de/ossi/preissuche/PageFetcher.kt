@@ -118,8 +118,16 @@ class PageFetcher(private val ctx: Context) {
                     if (l.scroll) {
                         // 1.0.24: nach unten scrollen (in 4 Schritten), damit nachgeladene Treffer kommen, dann lesen
                         handler.postDelayed({
-                            try { view.evaluateJavascript(SCROLL_JS, null) } catch (_: Exception) { }
-                            handler.postDelayed({ grab(view, i, l, js, ::finish) }, Config.SCROLL_WAIT_MS)
+                            // 1.0.33: zuerst Cookie-Abfrage ablehnen (nie annehmen), Ergebnis ins Protokoll
+                            if (l.consent) try {
+                                view.evaluateJavascript(CONSENT_JS) { raw ->
+                                    notes[i] = "Cookies: " + (try { JSONArray("[$raw]").getString(0) } catch (_: Exception) { "?" })
+                                }
+                            } catch (_: Exception) { notes[i] = "Cookies: Fehler" }
+                            handler.postDelayed({
+                                try { view.evaluateJavascript(SCROLL_JS, null) } catch (_: Exception) { }
+                                handler.postDelayed({ grab(view, i, l, js, ::finish) }, Config.SCROLL_WAIT_MS)
+                            }, if (l.consent) CONSENT_WAIT_MS else 0L)
                         }, l.waitMs ?: Config.PAGE_SETTLE_MS)
                         return
                     }
@@ -168,6 +176,25 @@ class PageFetcher(private val ctx: Context) {
         const val SCROLL_JS = "(function(){var i=0;var t=setInterval(function(){i++;" +
             "var h=Math.max(document.body.scrollHeight,document.documentElement.scrollHeight);" +
             "window.scrollTo(0,h*i/4);if(i>=4)clearInterval(t);},400);return 'ok';})()"
+
+        const val CONSENT_WAIT_MS = 2000L
+
+        /** 1.0.33: Knopf "Rifiuta / Ablehnen / Reject / Continua senza accettare" suchen und druecken (nie Annehmen).
+         *  Kein Knopf -> die gesehenen Cookie-Knoepfe fuer das Protokoll zurueckgeben. */
+        val CONSENT_JS = """
+(function(){
+ var re = /^(rifiuta|rifiuto|nega|non accetto|continua senza|solo necessari|solo i necessari|reject|decline|ablehnen|alle ablehnen|nur notwendige)/i;
+ var bs = document.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]');
+ var seen = [];
+ for (var i = 0; i < bs.length; i++) {
+  var t = (bs[i].innerText || bs[i].value || bs[i].getAttribute('aria-label') || '').trim();
+  if (!t) continue;
+  if (re.test(t)) { bs[i].click(); return 'abgelehnt (' + t.slice(0, 30) + ')'; }
+  if (seen.length < 6 && /cookie|accett|personaliz|chiudi|close|salva/i.test(t)) seen.push(t.slice(0, 25));
+ }
+ return 'kein Ablehnen-Knopf, gesehen: ' + (seen.join(' / ') || '-');
+})()
+""".trim()
 
         /** Geizhals: Link zum Produkt (".../...-a1234567.html"), dessen Text die meisten Suchwoerter enthaelt. */
         fun followJs(term: String): String {

@@ -9,7 +9,9 @@ object ShopLinks {
      *  scroll = vor dem Lesen nach unten scrollen (Seiten laden weitere Treffer erst beim Scrollen, 1.0.24).
      *  follow = Suchbegriff: auf der Trefferliste das best passende Produkt oeffnen und DESSEN Seite lesen (Geizhals, 1.0.26). */
     class Link(val name: String, val url: String, val fill: String? = null, val waitMs: Long? = null,
-               val scroll: Boolean = false, val follow: String? = null)
+               val scroll: Boolean = false, val follow: String? = null,
+               /** 1.0.33: Cookie-Abfrage ABLEHNEN, bevor gelesen wird (Trovaprezzi zeigte nur die Abfrage) */
+               val consent: Boolean = false)
 
     private fun enc(s: String) = URLEncoder.encode(s.trim(), "UTF-8")
 
@@ -52,7 +54,7 @@ object ShopLinks {
         return listOfNotNull(
             // immer
             Link("Trovaprezzi", "https://www.trovaprezzi.it/categoria.aspx?libera=${enc(it)}&id=-1",
-                waitMs = Config.SLOW_PAGE_WAIT_MS, scroll = true),   // 1.0.31: kam nur der Seitenkopf
+                waitMs = Config.SLOW_PAGE_WAIT_MS, scroll = true, consent = true),   // 1.0.31/33: nur Kopf + Cookie-Abfrage
             if (auto) null else Link("Google Shopping", "https://www.google.it/search?q=${enc(it)}&tbm=shop&hl=it&gl=it"),
             Link("Amazon.it", "https://www.amazon.it/s?k=${enc(it)}"),
             Link("Amazon.de", "https://www.amazon.de/s?k=${enc(de)}"),
