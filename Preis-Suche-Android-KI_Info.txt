@@ -360,6 +360,18 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   (3) Amazon.it fehlte bei "MX Brio logitech" (Protokoll nicht vorhanden): Protokoll-Zeile "Angebote je Seite: ..." mit
       Markierung "Seite voll, N Zeichen, KEIN Angebot genommen" -> beim naechsten Mal sieht man die Ursache.
   NUR gebaut, NICHT am Handy getestet.
+08.12.2026: 1.0.37 am Handy: Chip-Umschalten sucht von selbst neu (Protokoll 13:31). Protokoll "Angebote je Seite":
+  Amazon.it 0 bei voller Seite (11.966 Zeichen = Grenze PAGE_MAX_CHARS 12.000 -> Treffer hinter Menue/Filter abgeschnitten),
+  Geizhals galaxus.at "aehnlich, Variante MX BRIO 705" (ist dieselbe Kamera), AliExpress "Fremdmarke, passt nicht" trotzdem drin.
+  Nutzer: "Es ging ja net letz" (was genau, noch offen).
+08.12.2026 Version 1.0.38 (Nutzer: "Bau"):
+  (1) PageFetcher-JS: gibt es Trefferkaesten [data-component-type="s-search-result"] (Amazon), wird NUR deren Text gelesen
+      (getrennt mit ---), Protokoll "nur Trefferkaesten (n)". Sonst ganze Seite wie bisher.
+  (2) Prompt: Geizhals-Produktseite = von der App gewaehltes Produkt -> Haendler "aehnlich": false (ausser andere
+      Baugroesse/Serie); Farbe, Artikelnummer, "for Business"/"705" sind kein Zusatz.
+  (3) Angebote, die nicht passen, weglassen (Prompt); hinweis mit "passt nicht/nicht passend/non corrisponde" -> App wirft
+      das Angebot raus.
+  NUR gebaut, NICHT am Handy getestet (Amazon-Kaesten in der mobilen Ansicht nicht live geprueft).
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

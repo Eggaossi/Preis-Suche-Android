@@ -42,7 +42,7 @@ class PageFetcher(private val ctx: Context) {
         var open = links.size
         fun finish(i: Int, p: Page) {
             if (results[i] != null) return
-            p.note = notes[i] ?: ""
+            p.note = listOfNotNull(notes[i], p.note.ifBlank { null }).joinToString(" | ")
             results[i] = p
             open--
             if (open == 0) {
@@ -150,7 +150,10 @@ class PageFetcher(private val ctx: Context) {
                     val o = JSONObject(s)
                     // 1.0.35: echte Adresse nach dem Laden (Geizhals: Produktseite statt Suchseite)
                     Page(l.name, wv.url?.takeIf { it.startsWith("http") } ?: l.url, o.optString("t").replace(Regex("[ \\t]+"), " ")
-                        .replace(Regex("\\n\\s*\\n+"), "\n").trim(), o.optString("a"))
+                        .replace(Regex("\\n\\s*\\n+"), "\n").trim(), o.optString("a")).also { pg ->
+                        // 1.0.38: Protokoll "nur Trefferkaesten (n)" (Amazon)
+                        if (o.optInt("k", 0) > 0) pg.note = "nur Trefferkaesten (${o.optInt("k")})"
+                    }
                 } catch (e: Exception) {
                     Page(l.name, l.url, "", "", "nicht lesbar")
                 }
@@ -259,6 +262,13 @@ class PageFetcher(private val ctx: Context) {
         private val JS = """
 (function(){
  var t = document.body ? (document.body.innerText || document.body.textContent || '') : '';
+ // 1.0.38: Amazon - nur die Trefferkaesten lesen (vorne stehen Menue und Filter, die 12.000 Zeichen waren damit voll
+ // und die Treffer abgeschnitten, Amazon.it lieferte bei "MX Brio" nie ein Angebot)
+ var R = document.querySelectorAll('[data-component-type="s-search-result"]'); var k = 0;
+ if (R.length > 0) { var parts = []; for (var j = 0; j < R.length; j++) { var q = (R[j].innerText || '').trim();
+   if (q) parts.push(q); } if (parts.length) { t = parts.join('
+---
+'); k = parts.length; } }
  // Angebotslinks (eBay /itm/, Amazon /dp/, AliExpress /item/, Kleinanzeigen /s-anzeige/, second-hand.it /ad/,
  // Subito ...-123.htm) ZUERST, dann der Rest - sonst fuellen Menue-Links die 60 Plaetze (1.0.19: keine /itm/-Links)
  var P = /\/itm\/|\/dp\/|\/gp\/product\/|\/item\/|\/s-anzeige\/|\/ad\/\d|-\d{6,}\.htm|\/p\/|\/prodotti\/|\/product/i;
@@ -272,7 +282,7 @@ class PageFetcher(private val ctx: Context) {
   if (P.test(h)) first.push(line); else rest.push(line);
  }
  var a = first.concat(rest).slice(0, ${Config.PAGE_MAX_LINKS});
- return JSON.stringify({ t: t.substring(0, ${Config.PAGE_MAX_CHARS}), a: a.join('\n') });
+ return JSON.stringify({ t: t.substring(0, ${Config.PAGE_MAX_CHARS}), a: a.join('\n'), k: k });
 })()
 """.trimIndent()
     }

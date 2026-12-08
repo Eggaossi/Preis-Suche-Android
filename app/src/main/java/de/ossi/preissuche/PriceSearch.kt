@@ -343,6 +343,9 @@ REGELN:
   Angebot fehlt oder anders geschrieben ist. "aehnlich": true bei anderer Baugroesse/Serie, Nachbau ("kompatibel",
   "Ersatz fuer") und IMMER bei einem Zusatz im Modellnamen, der in der Suche fehlt (z.B. "GO", "N", "L", "PRO", "Plus",
   "Mini") - dann "hinweis" z.B. "Variante GO". Gleiche Angebote immer gleich einstufen, egal von welcher Seite.
+  KEIN Zusatz sind: Farbe, Artikelnummer (z.B. 960-001559), Firmen-Ausfuehrung ("for Business", "705" bei MX Brio).
+- Passt ein Angebot NICHT zum Produkt (andere Marke, anderes Geraet, Fremdmarke), dann lass es WEG - nie mit
+  "passt nicht" im hinweis aufnehmen.
 - Zustand: $zustand. Bei eBay keine laufenden Auktionen ("Sofort-Kaufen" ist ok); "verkaeufer": gewerblich/privat wenn erkennbar.
 - Preis in Euro so wie angezeigt. "versand": Versandkosten nach $land, wenn auf der Seite steht (z.B. "spedizione gratuita" = 0,
   "+ 4,90 € spedizione", "Versand nach Italien"); sonst null. Bei amazon.de: Lieferung nach $land nur, wenn erkennbar.
@@ -366,7 +369,9 @@ REGELN:
 - Aus JEDER Seite höchstens 3 Angebote: die 3 BILLIGSTEN passenden (Gesamtpreis mit Versand) - nicht die ersten,
   nicht die gesponserten. Hat eine Seite passende Treffer (auch nur ähnliche), nimm von ihr MINDESTENS das billigste -
   keine Seite mit Treffern weglassen.
-- Geizhals-Produktseite: die Händler-Liste mit Preisen und Versand nach $land nehmen ("shop" = Händler). Vergleiche nur im Kopf, schreib KEINEN Vergleich und keine Überlegungen auf.
+- Geizhals-Produktseite: die Händler-Liste mit Preisen und Versand nach $land nehmen ("shop" = Händler). Die App hat
+  dort schon das passende Produkt geöffnet: diese Händler sind "aehnlich": false (außer der Produktname oben auf der
+  Seite hat eine andere Baugröße/Serie als die Suche). Vergleiche nur im Kopf, schreib KEINEN Vergleich und keine Überlegungen auf.
   Insgesamt höchstens ${Config.EXTRACT_MAX_OFFERS}. "quelle" muss genau der Seitenname aus "=====" sein.
 - REIHENFOLGE in "angebote": abwechselnd nach Seiten - zuerst von JEDER Seite das billigste, dann von jeder Seite das
   zweitbilligste, dann das drittbilligste. So kommt jede Seite vor.
@@ -446,6 +451,9 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
                 val h = o.optString("hinweis")
                 if (h.contains("Bewertung", true) || h.contains("unbekannt", true)) o.put("hinweis", "")
             }
+            // 1.0.38: Claude nahm manchmal Angebote mit "passt nicht" auf (AliExpress Fremdmarke) -> weg
+            if (Regex("passt nicht|nicht passend|falsches produkt|non corrisponde", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(o.optString("hinweis"))) return@let null
             Offer.from(o)
         } }
             // Doppelte (gleicher Shop, gleicher Gesamtpreis, z.B. AliExpress ueber Trovaprezzi und direkt):
