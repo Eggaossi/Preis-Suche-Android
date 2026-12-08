@@ -19,13 +19,15 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** 1.0.41: bester Preis einer einzelnen Quelle (Shop) eines beobachteten Produkts. */
-class ShopPrice(var price: Double, var prev: Double? = null, var pieces: Int = 1, var shop: String = "", var url: String = "") {
+class ShopPrice(var price: Double, var prev: Double? = null, var pieces: Int = 1, var shop: String = "", var url: String = "",
+                /** 1.0.42: Versand nach Italien bekannt? (sonst "+ Versand?") */
+                var shipKnown: Boolean = true) {
     val change: Double? get() = prev?.let { price - it }
     fun toJson(): JSONObject = JSONObject().put("p", price).put("prev", prev ?: JSONObject.NULL).put("stk", pieces)
-        .put("shop", shop).put("url", url)
+        .put("shop", shop).put("url", url).put("vk", shipKnown)
     companion object {
         fun from(o: JSONObject) = ShopPrice(o.optDouble("p", 0.0), Offer.num(o.opt("prev")), o.optInt("stk", 1),
-            o.optString("shop"), o.optString("url"))
+            o.optString("shop"), o.optString("url"), o.optBoolean("vk", true))
     }
 }
 
@@ -60,6 +62,10 @@ class WatchItem(
     val perShop: MutableMap<String, ShopPrice> = LinkedHashMap(),
     /** 1.0.41: Preisverlauf (Zeit, bester Preis je Stueck) */
     val history: MutableList<Pair<Long, Double>> = mutableListOf(),
+    /** 1.0.42: Versand des besten Angebots bekannt? */
+    var shipKnown: Boolean = true,
+    /** 1.0.42: letzte Pruefung ohne Netz (alter Preis bleibt, grau statt orange) */
+    var netFail: Boolean = false,
 ) {
     /** 1.0.41: Tiefstpreis seit Beginn (mit Datum) */
     val low: Pair<Long, Double>? get() = history.minByOrNull { it.second }
@@ -77,6 +83,7 @@ class WatchItem(
         .put("shops", JSONArray().apply { shops.forEach { put(it) } })
         .put("per", JSONObject().apply { perShop.forEach { (k, v) -> put(k, v.toJson()) } })
         .put("hist", JSONArray().apply { history.forEach { put(JSONArray().put(it.first).put(it.second)) } })
+        .put("vk", shipKnown).put("netz", netFail)
 
     companion object {
         fun from(o: JSONObject): WatchItem {
@@ -88,6 +95,8 @@ class WatchItem(
             o.optJSONObject("per")?.let { p -> p.keys().forEach { k -> p.optJSONObject(k)?.let { w.perShop[k] = ShopPrice.from(it) } } }
             o.optJSONArray("hist")?.let { a -> for (i in 0 until a.length()) a.optJSONArray(i)?.let {
                 w.history.add(Pair(it.optLong(0), it.optDouble(1))) } }
+            w.shipKnown = o.optBoolean("vk", true)
+            w.netFail = o.optBoolean("netz", false)
             // aeltere Eintraege (1.0.40) ohne Verlauf: ersten Preis uebernehmen
             if (w.history.isEmpty() && w.price != null && w.checked > 0) w.history.add(Pair(w.checked, w.price!!))
             return w
@@ -105,6 +114,13 @@ object Watch {
     private const val FETCH_TIMEOUT_S = 90L
 
     private val running = AtomicBoolean(false)
+    /** 1.0.42: letzter Lauf hatte Netzfehler -> WatchWorker versucht es spaeter nochmal */
+    @Volatile var lastNetFail = false
+
+    /** 1.0.42: Produktseiten fuer Packungen/Mengenrabatt (billigste Amazon/eBay-Angebote mit Angebots-Link) */
+    fun packCandidates(offers: List<Offer>): List<Offer> =
+        offers.filter { o -> Offer.isMarket(o.source) && Regex("/dp/|/gp/product/|/itm/").containsMatchIn(o.url) }
+            .sortedBy { it.perPiece }.take(Config.PACK_PAGES)
     val isRunning: Boolean get() = running.get()
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("beobachten", Context.MODE_PRIVATE)
@@ -179,7 +195,9 @@ object Watch {
             w.pieces = b.pieces
             w.shop = if (b.shop.equals(b.source, true) || b.shop.isBlank()) b.source else "${b.source} · ${b.shop}"
             w.url = b.url
+            w.shipKnown = b.shipping != null
             w.error = ""
+            w.netFail = false
             w.history.add(Pair(System.currentTimeMillis(), b.perPiece))
             while (w.history.size > Config.HISTORY_MAX) w.history.removeAt(0)
         } else {
@@ -189,14 +207,49 @@ object Watch {
         local.groupBy { it.source.ifBlank { it.shop } }.forEach { (src, list) ->
             val sb = bestOf(list) ?: return@forEach
             val old = w.perShop[src]
-            if (old == null) w.perShop[src] = ShopPrice(sb.perPiece, null, sb.pieces, sb.shop, sb.url)
+            if (old == null) w.perShop[src] = ShopPrice(sb.perPiece, null, sb.pieces, sb.shop, sb.url, sb.shipping != null)
             else {
                 if (Math.abs(old.price - sb.perPiece) > 0.004) old.prev = old.price
                 old.price = sb.perPiece; old.pieces = sb.pieces; old.shop = sb.shop; old.url = sb.url
+                old.shipKnown = sb.shipping != null
             }
         }
         w.checked = System.currentTimeMillis()
         w.resultJson = r.toJson()
+    }
+
+    /**
+     * 1.0.42: Shop direkt aus dem Ergebnis beobachten (Reiter gewaehlt): Produkt neu anlegen oder vorhandenes nehmen,
+     * Shop anhaengen, Preise je Shop sofort aus dem angezeigten Ergebnis (ohne neue Pruefung).
+     */
+    fun addShop(ctx: Context, name: String, termIt: String, termDe: String, kind: String, r: SearchResult, src: String) {
+        val list = load(ctx)
+        var w = list.firstOrNull { it.name.equals(name, true) }
+        if (w == null) {
+            add(ctx, name, termIt, termDe, kind, r)
+            return addShop(ctx, name, termIt, termDe, kind, r, src)
+        }
+        if (src !in w.shops) w.shops.add(src)
+        if (w.perShop[src] == null) {
+            r.offers.filter { it.source.ifBlank { it.shop } == src }.let { bestOf(it) }?.let { sb ->
+                w.perShop[src] = ShopPrice(sb.perPiece, null, sb.pieces, sb.shop, sb.url, sb.shipping != null)
+            }
+        }
+        save(ctx, list)
+        PriceWidget.renderAll(ctx)
+    }
+
+    /** 1.0.42: Verlauf, Pfeile und Tiefstpreis neu beginnen (z.B. nach falschem Preis). */
+    fun resetHistory(ctx: Context, id: String) {
+        val list = load(ctx)
+        list.firstOrNull { it.id == id }?.let { w ->
+            w.prev = null
+            w.history.clear()
+            w.price?.let { w.history.add(Pair(System.currentTimeMillis(), it)) }
+            w.perShop.values.forEach { it.prev = null }
+        }
+        save(ctx, list)
+        PriceWidget.renderAll(ctx)
     }
 
     /** 1.0.41: gewaehlte Shops eines Produkts speichern */
@@ -252,6 +305,7 @@ object Watch {
             val main = Handler(Looper.getMainLooper())
             val c = Config.COUNTRIES[prefs.country]
             var n = 0
+            var netFails = 0
             list.forEachIndexed { i, w ->
                 progress("Prüfe ${i + 1} von ${list.size}: ${w.name}")
                 val opt = SearchOptions(key, Config.MODELS[prefs.model], c.first, c.second, prefs.maxSearches,
@@ -273,15 +327,44 @@ object Watch {
                 val terms = SearchTerms(w.name, w.termIt, w.termDe, "", w.kind)
                 var usage = Usage()
                 try {
-                    if (pages.isEmpty()) throw SearchException("Seiten nicht geladen", Usage())
-                    val r = PriceSearch.extract(terms, pages, null, opt, t0)
+                    // 1.0.42: keine Seite geladen = meist kein Netz im Hintergrund
+                    if (pages.none { it.ok }) throw SearchException("Kein Internet (keine Shop-Seite geladen).", Usage())
+                    var r = PriceSearch.extract(terms, pages, null, opt, t0)
                     usage = r.usage
+                    // 1.0.42: Packungen + Mengenrabatt wie in der Suche (Produktseiten der billigsten Amazon/eBay)
+                    val cands = packCandidates(r.offers)
+                    if (cands.isNotEmpty()) {
+                        val pl = CountDownLatch(1)
+                        var pp: List<Page> = emptyList()
+                        var pf: PageFetcher? = null
+                        main.post {
+                            try {
+                                val f = PageFetcher(app); pf = f
+                                f.fetchAll(cands.mapIndexed { k, o -> ShopLinks.Link("${o.source} Produkt ${k + 1}", o.url) },
+                                    PageFetcher.PACK_JS) { p -> pp = p; pl.countDown() }
+                            } catch (_: Exception) { pl.countDown() }
+                        }
+                        if (!pl.await(FETCH_TIMEOUT_S, TimeUnit.SECONDS)) main.post { pf?.destroy() }
+                        val (found, pu) = PriceSearch.packs(r.product, cands, pp, key)
+                        usage.inTokens += pu.inTokens; usage.outTokens += pu.outTokens; usage.cost += pu.cost
+                        usage.note("Packungen: " + pu.debug.toString().replace('\n', ' '))
+                        if (found.isNotEmpty()) r = SearchResult(r.product,
+                            (r.offers + found).sortedWith(compareBy<Offer>({ it.shipping == null }, { it.perPiece })),
+                            r.hint, r.usage, r.seconds, r.imagePrice, r.termIt, r.termDe, r.sources)
+                    }
                     apply(w, r)
                     n++
                 } catch (e: SearchException) {
                     usage = e.usage
-                    w.error = e.message ?: "Fehler"
-                    w.checked = System.currentTimeMillis()
+                    val msg = e.message ?: "Fehler"
+                    if (msg.contains("Internet", true) || msg.contains("Verbindung", true)) {
+                        // 1.0.42: Netzfehler: alten Preis und Stand behalten, spaeter neu versuchen (WatchWorker retry)
+                        w.netFail = true
+                        netFails++
+                    } else {
+                        w.error = msg
+                        w.checked = System.currentTimeMillis()
+                    }
                 } catch (e: Exception) {
                     w.error = "Fehler: ${e.javaClass.simpleName}"
                     w.checked = System.currentTimeMillis()
@@ -292,10 +375,15 @@ object Watch {
                 // nach jedem Produkt speichern (eine neue Liste aus der App bleibt erhalten: nur dieses ersetzen)
                 val now = load(app)
                 val idx = now.indexOfFirst { it.id == w.id }
-                if (idx >= 0) { now[idx] = w; save(app, now) }
+                if (idx >= 0) {
+                    // waehrend der Pruefung geaenderte Shop-Auswahl behalten
+                    w.shops.clear(); w.shops.addAll(now[idx].shops)
+                    now[idx] = w; save(app, now)
+                }
                 PriceWidget.renderAll(app)
             }
             sp(app).edit().putLong("lauf", System.currentTimeMillis()).apply()
+            lastNetFail = netFails > 0
             return n
         } finally {
             running.set(false)
@@ -308,6 +396,7 @@ object Watch {
 class WatchWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
         Watch.checkAll(applicationContext)
-        return Result.success()
+        // 1.0.42: Netzfehler im Hintergrund -> WorkManager versucht es spaeter nochmal (hoechstens 3x)
+        return if (Watch.lastNetFail && runAttemptCount < 3) Result.retry() else Result.success()
     }
 }

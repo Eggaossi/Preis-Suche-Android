@@ -76,25 +76,29 @@ class PriceWidget : AppWidgetProvider() {
 
         fun arrow(w: WatchItem): String = arrow(w.change)
 
-        fun priceText(p: Double?, pieces: Int): String {
+        fun priceText(p: Double?, pieces: Int, shipKnown: Boolean = true): String {
             p ?: return "–"
-            return euro(p) + if (pieces > 1) " je Stk" else ""
+            // 1.0.42: Versand nach Italien unbekannt -> "+ Versand?" (Geizhals 12,05 sah sonst billigster aus)
+            return euro(p) + (if (pieces > 1) " je Stk" else "") + if (!shipKnown) " + Versand?" else ""
         }
 
-        fun priceText(w: WatchItem): String = priceText(w.price, w.pieces)
+        fun priceText(w: WatchItem): String = priceText(w.price, w.pieces, w.shipKnown)
+
+        /** 1.0.42: Stand-Zeile, bei Netzfehler "zuletzt ohne Netz" (alter Preis bleibt) */
+        fun standText(w: WatchItem): String = stand(w.checked) + if (w.netFail) " · zuletzt ohne Netz" else ""
 
         /** Zeilen: ohne gewaehlte Shops eine Zeile (bester Preis), sonst je gewaehltem Shop eine. */
         fun rows(list: List<WatchItem>): List<Row> {
             val out = ArrayList<Row>()
             list.forEach { w ->
-                val st = stand(w.checked)
+                val st = standText(w)
                 if (w.shops.isEmpty()) {
                     out.add(Row(w, w.name, priceText(w), w.change,
                         listOf(if (w.error.isNotEmpty()) w.error else w.shop, st).filter { it.isNotBlank() }.joinToString(" · "),
                         w.atLow))
                 } else w.shops.forEach { s ->
                     val sp = w.perShop[s]
-                    out.add(Row(w, "${w.name} · $s", if (sp != null) priceText(sp.price, sp.pieces) else "–", sp?.change,
+                    out.add(Row(w, "${w.name} · $s", if (sp != null) priceText(sp.price, sp.pieces, sp.shipKnown) else "–", sp?.change,
                         listOf(if (sp == null) "dort nichts gefunden" else sp.shop.takeIf { !it.equals(s, true) } ?: "", st)
                             .filter { it.isNotBlank() }.joinToString(" · "),
                         sp != null && w.atLow && Math.abs(sp.price - (w.price ?: -1.0)) < 0.005))

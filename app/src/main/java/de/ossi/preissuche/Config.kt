@@ -135,4 +135,8 @@ object Config {
     const val PACK_MAX_TOKENS = 600
     /** Beobachten: so viele Preise je Produkt fuer den Verlauf merken */
     const val HISTORY_MAX = 200
+    /** 1.0.42: Woerter im Hinweis eines Angebots, die nur Zubehoer bedeuten (Angebot fliegt raus) */
+    val ACCESSORY_WORDS = listOf("halterung", "zubehör", "zubehoer", "ersatzteil", "hülle", "huelle", "nur gehäuse",
+        "nur gehaeuse", "abdeckung für", "abdeckung fuer", "kabel für", "kabel fuer", "adapter für", "adapter fuer",
+        "accessorio", "supporto per", "ricambio")
 }

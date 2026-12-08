@@ -189,6 +189,14 @@ object PriceSearch {
         return words.isNotEmpty() && words.all { w -> w in SAME_WORDS || Regex("^\\d{3}-\\d{6}$").matches(w) }
     }
 
+    /** 1.0.42: Hinweis sagt, dass es nur Zubehoer ist ("Halterung ...", "kein Relais", "nur Gehaeuse"). */
+    fun isAccessory(note: String): Boolean {
+        val n = note.lowercase()
+        if (Config.ACCESSORY_WORDS.any { n.contains(it) }) return true
+        // "kein Relais", "kein Gerät" (eng gefasst - "keine Rücknahme" o.ae. darf ein Angebot nicht loeschen)
+        return Regex("\\bkein(e|en)?\\s+(relais|gerät|geraet|produkt|hauptgerät|webcam|kamera|pumpe|schalter)\\b").containsMatchIn(n)
+    }
+
     fun isAdWord(s: String): Boolean {
         val a = s.lowercase().replace(Regex("[^a-zà-ÿ]"), "")
         val r = a.reversed()
@@ -422,6 +430,7 @@ REGELN:
   KEIN Zusatz sind: Farbe, Artikelnummer (z.B. 960-001559), Firmen-Ausfuehrung ("for Business", "705" bei MX Brio).
 - Passt ein Angebot NICHT zum Produkt (andere Marke, anderes Geraet, Fremdmarke), dann lass es WEG - nie mit
   "passt nicht" im hinweis aufnehmen.
+- Zubehör (Halterung, Hülle, Kabel, Ersatzteil, Gehäuse, Abdeckung) für das Produkt ist KEIN Angebot - weglassen.
 - "stueck": Anzahl Stück in der Packung/im Angebot (z.B. "2er Pack", "Set da 4", "2 Stück" = 2), sonst 1.
   Eine andere Stückzahl als gesucht macht ein Angebot NICHT "aehnlich" - die App rechnet je Stück.
 - Zustand: $zustand. Bei eBay keine laufenden Auktionen ("Sofort-Kaufen" ist ok); "verkaeufer": gewerblich/privat wenn erkennbar.
@@ -546,6 +555,8 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
             // 1.0.38: Claude nahm manchmal Angebote mit "passt nicht" auf (AliExpress Fremdmarke) -> weg
             if (Regex("passt nicht|nicht passend|falsches produkt|non corrisponde", RegexOption.IGNORE_CASE)
                     .containsMatchIn(o.optString("hinweis"))) return@let null
+            // 1.0.42: Zubehoer rutschte durch ("Halterung fuer Shelly-Relais, kein Relais") -> weg
+            if (isAccessory(o.optString("hinweis"))) return@let null
             Offer.from(o)
         } }
             // Doppelte (gleicher Shop, gleicher Gesamtpreis, z.B. AliExpress ueber Trovaprezzi und direkt):

@@ -297,7 +297,7 @@ class MainActivity : BaseActivity() {
                 if (a.isNotEmpty()) top.addView(label(a, 12.5f,
                     if ((w.change ?: 0.0) < 0) PriceWidget.GREEN else pal.warn, true), lp(WRAP, WRAP).apply { leftMargin = dp(6) })
                 row.addView(top)
-                val info = listOf(if (w.error.isNotEmpty()) w.error else w.shop, PriceWidget.stand(w.checked))
+                val info = listOf(if (w.error.isNotEmpty()) w.error else w.shop, PriceWidget.standText(w))
                     .filter { it.isNotBlank() }.joinToString(" · ")
                 row.addView(label(info, 10.5f, if (w.error.isNotEmpty()) pal.warn else pal.muted).apply { maxLines = 2 })
                 // 1.0.41: Preisverlauf + Tiefstpreis
@@ -314,23 +314,34 @@ class MainActivity : BaseActivity() {
                     val sp = w.perShop[s]
                     val sr = hRow()
                     sr.addView(label("  $s", 11.5f, pal.fg), lp(0, WRAP, 1f))
-                    sr.addView(label(if (sp != null) PriceWidget.priceText(sp.price, sp.pieces) else "–", 11.5f, pal.acc, true))
+                    sr.addView(label(if (sp != null) PriceWidget.priceText(sp.price, sp.pieces, sp.shipKnown) else "–", 11.5f, pal.acc, true))
                     val sa = PriceWidget.arrow(sp?.change)
                     if (sa.isNotEmpty()) sr.addView(label(sa, 11f,
                         if ((sp?.change ?: 0.0) < 0) PriceWidget.GREEN else pal.warn, true), lp(WRAP, WRAP).apply { leftMargin = dp(6) })
                     row.addView(sr, lp(MATCH, WRAP).apply { topMargin = dp(2) })
                 }
-                row.addView(label(if (w.shops.isEmpty()) "SHOPS WÄHLEN (jetzt: bester von allen)" else "SHOPS ÄNDERN",
+                val links = hRow()
+                links.addView(label(if (w.shops.isEmpty()) "SHOPS WÄHLEN" else "SHOPS ÄNDERN",
                     10.5f, pal.acc, true).apply {
                     letterSpacing = 0.08f
-                    setPadding(0, dp(5), 0, dp(1))
+                    setPadding(0, dp(6), dp(14), dp(2))
                     setOnClickListener { d.dismiss(); chooseShops(w) }
                 })
+                // 1.0.42: falsche Pfeile/Tiefstpreise (z.B. nach Update) neu beginnen
+                if (w.history.size > 1 || w.change != null || w.perShop.values.any { it.prev != null })
+                    links.addView(label("VERLAUF ZURÜCKSETZEN", 10.5f, pal.muted, true).apply {
+                        letterSpacing = 0.08f
+                        setPadding(0, dp(6), 0, dp(2))
+                        setOnClickListener { Watch.resetHistory(this@MainActivity, w.id); d.dismiss(); showWatchList() }
+                    })
+                row.addView(links)
                 inner.addView(row, lp(MATCH, WRAP).apply { topMargin = dp(6) })
             }
             val sv = ScrollView(this).apply { addView(inner) }
-            box.addView(sv, lp(MATCH, minOf(dp(110) * maxOf(list.size, 1) + dp(20),
-                (resources.displayMetrics.heightPixels * 0.45f).toInt())))
+            // 1.0.42: Hoehe nach Inhalt (Verlauf-Kurve + Shop-Zeilen), war zu niedrig
+            val need = list.sumOf { w -> 70 + (if (w.history.size > 1) 58 else 0) + 24 * w.shops.size }.coerceAtLeast(60)
+            box.addView(sv, lp(MATCH, minOf(dp(need) + dp(20),
+                (resources.displayMetrics.heightPixels * 0.55f).toInt())))
             val status = label("", 11.5f, pal.warn)
             box.addView(status, lp(MATCH, WRAP).apply { topMargin = dp(6) })
             val rowB = hRow()
@@ -1122,7 +1133,20 @@ class MainActivity : BaseActivity() {
         val tIt = r.termIt.ifBlank { r.product }
         val tDe = r.termDe.ifBlank { r.product }
         // 1.0.40: Produkt auf die Liste "Beobachtet" setzen (Pruefung im Hintergrund, Pfeile billiger/teurer)
-        if (r.offers.isNotEmpty()) {
+        // 1.0.42: Reiter gewaehlt -> genau diesen Shop beobachten
+        val sfx = sourceFilter
+        if (sfx != null && r.offers.isNotEmpty()) {
+            val wi = Watch.load(this).firstOrNull { it.name.equals(r.product, true) }
+            val has = wi != null && sfx in wi.shops
+            results.addView(button(if (has) "${sfx.uppercase(loc)} WIRD BEOBACHTET - LISTE" else "${sfx.uppercase(loc)} BEOBACHTEN", !has) {
+                if (has) showWatchList()
+                else {
+                    Watch.addShop(this, r.product, tIt, tDe, lastKind, r, sfx)
+                    toast("$sfx wird beobachtet")
+                    showResult()
+                }
+            }.apply { letterSpacing = 0.05f }, lp(MATCH, WRAP).apply { topMargin = dp(12) })
+        } else if (r.offers.isNotEmpty()) {
             val watched = Watch.load(this).any { it.name.equals(r.product, true) }
             results.addView(button(if (watched) "BEOBACHTET - LISTE ZEIGEN" else "BEOBACHTEN (Preis im Auge behalten)", !watched) {
                 if (watched) showWatchList()
