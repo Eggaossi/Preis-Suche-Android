@@ -69,7 +69,7 @@ object ShopLinks {
                 waitMs = Config.SLOW_PAGE_WAIT_MS, scroll = true) else null,
             if (tech || pc) Link("Cyberport", "https://www.cyberport.de/tools/search-results.html?q=${enc(de)}") else null,
             if (pc) Link("asgoodasnew", "https://asgoodasnew.de/index.php?cl=search&searchparam=${enc(de)}",
-                scroll = true, consent = true)   // 1.0.35: nur Cookie-Fenster ("Alle ablehnen" vorhanden) else null,
+                scroll = true, consent = true) else null,   // 1.0.35: nur Cookie-Fenster ("Alle ablehnen" vorhanden)
             Link("AliExpress", "https://it.aliexpress.com/w/wholesale-${dash(it)}.html"),
             // Gebraucht: Flohmaerkte (Suedtirol zuerst)
             if (used) Link("second-hand.it", "https://www.second-hand.it/", fill = de) else null,
