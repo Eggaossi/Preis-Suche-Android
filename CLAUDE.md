@@ -14,7 +14,8 @@ Zuerst lesen: Repo Eggaossi/KI_Allgemein (GitHub-Gesamt-KI_Info.txt, KI_Allgemei
 ## Regeln des Nutzers
 - Immer Deutsch, ein Schritt auf einmal, vor groesseren Aenderungen Konzept bestaetigen lassen
 - Vor sichtbaren Aenderungen Mockup zeigen
-- Erst 3 Aenderungen sammeln, dann bauen
+- Erst 6 Aenderungen sammeln, dann bauen (Nutzer 08.12.2026: "Jetzt immer 6 Verbesserungen sonst net baun";
+  vorher 3). Gesammelte Punkte stehen in der KI_Info unter "GESAMMELT FUER DEN NAECHSTEN BUILD".
 - KI_Info bei jeder Aenderung mitpflegen (Abschnitt Stand, mit Datum)
 - Ehrlich sagen, was nur gebaut und NICHT am Handy / mit echter API getestet ist
 - Keine Emoji in Knoepfen und Titeln, Rot nur fuer Gefahr/Loeschen

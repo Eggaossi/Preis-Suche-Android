@@ -376,6 +376,16 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   echter Zeilenumbruch in join('\n---\n') (beim Einbauen falsch geschrieben) -> JS-Syntaxfehler, jede Seite "nicht lesbar".
 08.12.2026 Version 1.0.39 (Fehlerbehebung, sofort): join('\n---\n') richtig; JS/SELLER_JS vor dem Push mit node --check geprueft.
   REGEL: JS-Bloecke in PageFetcher.kt vor jedem Push mit node --check pruefen. NUR gebaut, NICHT am Handy getestet.
+08.12.2026: 1.0.39 am Handy GETESTET (MX Brio logitech): Amazon.it liefert wieder (2 Angebote, Brio 4K 90,24 EUR wie in der
+  Amazon-App), "passt nicht" weg, BESTER Geizhals 161,34, 9 Angebote, 0,005 $, 18 s. "Nur Italien" EIN noch nicht geprueft.
+08.12.2026 REGEL NEU (Nutzer): erst 6 Verbesserungen sammeln, dann bauen (vorher 3).
+
+GESAMMELT FUER DEN NAECHSTEN BUILD (2 von 6):
+  1. Geizhals: Shopname "Geizhals Haendler" statt des echten Haendlers (computeruniverse.at) -> Haendlername von der
+     Produktseite nehmen bzw. App korrigiert generische Namen.
+  2. eBay.it "Logitech MX Brio 705 Business" trotz Prompt-Regel ("705"/"for Business" kein Zusatz) als AEHNLICH ->
+     App korrigiert selbst (Zusatz nur 705/Business/Farbe/Artikelnummer -> aehnlich false).
+
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).
