@@ -337,6 +337,17 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
     Felder per toView auf die Anzeige (FIT_CENTER). Kann das Geraet Vorschau+Analyse+Foto nicht gleichzeitig,
     oder Foto-Fehler: wie 1.0.33 aus der Vorschau.
   - Standbild: Zoom-Schieber ausgeblendet; Felder mit 1-2 Zeichen weg (auch live).
+  GETESTET am Handy: Standbild scharf, beide Strichcodes erkannt, "NEO Z300-0dB (512GB) Universal" richtig gelesen,
+  gewaehlt -> Suche startet sofort, KI ergaenzt "MINIX", 6 Angebote, 20 s, 0,005 $. Geizhals: Produktseite
+  geoeffnet (minix-z300-0db-a3516764.html), Galaxus.at 359 EUR. Trovaprezzi 3261 Zeichen (kein Ablehnen-Knopf,
+  Seite trotzdem lesbar). Neue Startseiten-Knoepfe am Handy gesehen.
+08.12.2026 Version 1.0.35 (Nutzer: "Bau, dann pausieren wir"):
+  - IM SHOP ÖFFNEN / Angebot antippen: Suchbegriff in die Zwischenablage (termIt fuer .it/Trovaprezzi/Leroy/
+    AliExpress, sonst termDe), Meldung "Suchbegriff kopiert".
+  - Geizhals-Angebote: Link auf Haendler fuehrte zu leerer Galaxus-Seite -> Geizhals-Produktseite oeffnen
+    (Page.url = echte Adresse nach dem Laden, wv.url).
+  - asgoodasnew: Cookies ablehnen ("Alle ablehnen"), scroll + consent.
+  - Scan-Standbild: Liste sortiert EAN zuerst, dann modellartige Zeilen (Buchstaben+Ziffern, kurz), lange Saetze unten.
   NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?

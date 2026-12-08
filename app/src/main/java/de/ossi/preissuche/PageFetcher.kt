@@ -148,7 +148,8 @@ class PageFetcher(private val ctx: Context) {
                     // evaluateJavascript liefert den String JSON-kodiert zurueck
                     val s = JSONArray("[$raw]").getString(0)
                     val o = JSONObject(s)
-                    Page(l.name, l.url, o.optString("t").replace(Regex("[ \\t]+"), " ")
+                    // 1.0.35: echte Adresse nach dem Laden (Geizhals: Produktseite statt Suchseite)
+                    Page(l.name, wv.url?.takeIf { it.startsWith("http") } ?: l.url, o.optString("t").replace(Regex("[ \\t]+"), " ")
                         .replace(Regex("\\n\\s*\\n+"), "\n").trim(), o.optString("a"))
                 } catch (e: Exception) {
                     Page(l.name, l.url, "", "", "nicht lesbar")

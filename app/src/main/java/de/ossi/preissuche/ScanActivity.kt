@@ -529,7 +529,9 @@ class ScanActivity : ComponentActivity() {
                 val fr = overlay.frame
                 val inFrame = all.filter { fr.contains(it.r.centerX(), it.r.centerY()) }
                 items.addAll(if (inFrame.isNotEmpty()) inFrame else all)
-                items.sortWith(compareBy({ !it.code }, { it.r.top }, { it.r.left }))
+                // 1.0.35: EAN zuerst, dann Zeilen die nach Modellnummer aussehen, lange Saetze nach unten
+                items.sortWith(compareBy({ !it.code }, { !it.value.startsWith("EAN|") }, { modelRank(it) },
+                    { it.r.top }, { it.r.left }))
                 // nur ein EAN da -> schon gewaehlt (meist das Richtige)
                 items.filter { it.code && it.value.startsWith("EAN|") }.singleOrNull()?.sel = true
                 title.text = if (items.isEmpty()) "STANDBILD - NICHTS ERKANNT" else "STANDBILD - ${items.size} FELDER"
@@ -537,6 +539,19 @@ class ScanActivity : ComponentActivity() {
             }
         } catch (_: Exception) {
             title.text = "STANDBILD - NICHT LESBAR"
+        }
+    }
+
+    /** 0 = sieht nach Modell aus (Buchstaben UND Ziffern, kurz), 1 = sonst, 2 = langer Satz. */
+    private fun modelRank(i: Item): Int {
+        if (i.code) return 0
+        val t = i.value
+        val words = t.split(Regex("\\s+")).size
+        val mixed = t.any { it.isLetter() } && t.any { it.isDigit() }
+        return when {
+            mixed && t.length <= 40 && words <= 6 -> 0
+            words >= 6 || t.length > 45 -> 2
+            else -> 1
         }
     }
 

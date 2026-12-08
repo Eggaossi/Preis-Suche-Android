@@ -990,6 +990,18 @@ class MainActivity : BaseActivity() {
             toast("Kein Link zu diesem Angebot")
             return
         }
+        // 1.0.35: Suchbegriff in die Zwischenablage (im Shop lange ins Suchfeld -> Einfuegen)
+        try {
+            val r = result
+            val it = o.source.endsWith(".it", true) || o.source.contains("Trovaprezzi", true) ||
+                o.source.contains("Leroy", true) || o.source.contains("AliExpress", true)
+            val term = (if (it) r?.termIt else r?.termDe)?.takeIf { t -> t.isNotBlank() } ?: r?.product.orEmpty()
+            if (term.isNotBlank()) {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Suchbegriff", term))
+                toast("Suchbegriff kopiert: $term")
+            }
+        } catch (_: Exception) { }
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
         } catch (e: Exception) {

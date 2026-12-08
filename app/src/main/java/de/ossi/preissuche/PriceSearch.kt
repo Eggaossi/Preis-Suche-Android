@@ -432,6 +432,10 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
                 val n = o.optInt("link", 0)
                 o.put("url", linkUrls[n] ?: pageUrls[o.optString("quelle")] ?: "")
             }
+            // 1.0.35: Geizhals-Haendler-Links fuehrten auf leere Shopseiten (Galaxus) -> Geizhals-Produktseite
+            // mit allen Haendlern oeffnen (dort funktionieren die Weiterleitungen)
+            if (o.optString("quelle").equals("Geizhals", true) && !o.optString("url").contains("geizhals.", true))
+                pageUrls["Geizhals"]?.let { o.put("url", it) }
             // eBay/Amazon: Kaeuferschutz -> nie "pruefen" (die Trefferliste zeigt keine Bewertungen)
             val src = o.optString("quelle"); val shp = o.optString("shop")
             if (Offer.isMarket(src) || Offer.isMarket(shp)) {
