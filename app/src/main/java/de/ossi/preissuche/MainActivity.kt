@@ -264,6 +264,15 @@ class MainActivity : BaseActivity() {
                 }, lp(WRAP, WRAP).apply { if (i > 0) leftMargin = dp(6) })
             }
             box.addView(hScroll(iRow), lp(MATCH, WRAP))
+            // 1.0.41: Durchsichtigkeit des Widgets (wie Jobsuche)
+            box.addView(caption("WIDGET DURCHSICHTIG"), lp(MATCH, WRAP))
+            val tRow = hRow()
+            listOf(0, 25, 50, 75).forEachIndexed { i, t ->
+                tRow.addView(chip("$t %", Watch.transparency(this) == t) {
+                    Watch.setTransparency(this, t); d.dismiss(); showWatchList()
+                }, lp(WRAP, WRAP).apply { if (i > 0) leftMargin = dp(6) })
+            }
+            box.addView(hScroll(tRow), lp(MATCH, WRAP))
             // Produkte
             val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             if (list.isEmpty()) inner.addView(label("Noch nichts beobachtet. Such ein Produkt und tippe unter dem Ergebnis " +
@@ -291,10 +300,36 @@ class MainActivity : BaseActivity() {
                 val info = listOf(if (w.error.isNotEmpty()) w.error else w.shop, PriceWidget.stand(w.checked))
                     .filter { it.isNotBlank() }.joinToString(" · ")
                 row.addView(label(info, 10.5f, if (w.error.isNotEmpty()) pal.warn else pal.muted).apply { maxLines = 2 })
+                // 1.0.41: Preisverlauf + Tiefstpreis
+                w.low?.let { (t, p) ->
+                    if (w.history.size > 1) {
+                        row.addView(label("Tiefstpreis ${PriceWidget.euro(p)} am ${PriceWidget.day(t)}" +
+                            (if (w.atLow) " · JETZT TIEF" else " · jetzt ${PriceWidget.priceText(w)}"), 10.5f,
+                            if (w.atLow) PriceWidget.GREEN else pal.muted, w.atLow))
+                        row.addView(SparkView(w.history.map { it.second }), lp(MATCH, dp(34)).apply { topMargin = dp(3) })
+                    }
+                }
+                // 1.0.41: gewaehlte Shops mit eigenem Preis + Pfeil
+                w.shops.forEach { s ->
+                    val sp = w.perShop[s]
+                    val sr = hRow()
+                    sr.addView(label("  $s", 11.5f, pal.fg), lp(0, WRAP, 1f))
+                    sr.addView(label(if (sp != null) PriceWidget.priceText(sp.price, sp.pieces) else "–", 11.5f, pal.acc, true))
+                    val sa = PriceWidget.arrow(sp?.change)
+                    if (sa.isNotEmpty()) sr.addView(label(sa, 11f,
+                        if ((sp?.change ?: 0.0) < 0) PriceWidget.GREEN else pal.warn, true), lp(WRAP, WRAP).apply { leftMargin = dp(6) })
+                    row.addView(sr, lp(MATCH, WRAP).apply { topMargin = dp(2) })
+                }
+                row.addView(label(if (w.shops.isEmpty()) "SHOPS WÄHLEN (jetzt: bester von allen)" else "SHOPS ÄNDERN",
+                    10.5f, pal.acc, true).apply {
+                    letterSpacing = 0.08f
+                    setPadding(0, dp(5), 0, dp(1))
+                    setOnClickListener { d.dismiss(); chooseShops(w) }
+                })
                 inner.addView(row, lp(MATCH, WRAP).apply { topMargin = dp(6) })
             }
             val sv = ScrollView(this).apply { addView(inner) }
-            box.addView(sv, lp(MATCH, minOf(dp(62) * maxOf(list.size, 1) + dp(20),
+            box.addView(sv, lp(MATCH, minOf(dp(110) * maxOf(list.size, 1) + dp(20),
                 (resources.displayMetrics.heightPixels * 0.45f).toInt())))
             val status = label("", 11.5f, pal.warn)
             box.addView(status, lp(MATCH, WRAP).apply { topMargin = dp(6) })
@@ -314,6 +349,65 @@ class MainActivity : BaseActivity() {
                 }
             }.apply { letterSpacing = 0.08f }, lp(0, WRAP, 1.3f).apply { leftMargin = dp(8) })
             box.addView(rowB, lp(MATCH, WRAP).apply { topMargin = dp(10) })
+        }
+    }
+
+    /** 1.0.41: Shops eines beobachteten Produkts waehlen (Haken je Quelle). Keiner = bester Preis aller Shops. */
+    private fun chooseShops(w: WatchItem) {
+        val known = (w.perShop.keys + w.shops +
+            ShopLinks.forSearch("x", "x", w.kind, wantNew = w.wantNew, wantUsed = w.wantUsed).map { it.name })
+            .distinct()
+        val sel = LinkedHashSet(w.shops)
+        dialogBox("SHOPS FÜR ${w.name.uppercase(loc)}") { d, box ->
+            box.addView(label("Haken = dieser Shop bekommt im Widget eine eigene Zeile mit Preis und Pfeil. " +
+                "Kein Haken = nur der beste Preis aller Shops.", 11.5f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(4) })
+            val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            known.forEach { s ->
+                val sp = w.perShop[s]
+                lateinit var tv: TextView
+                fun paint() {
+                    val on = s in sel
+                    tv.text = (if (on) "\u2611\uFE0E  " else "\u2610\uFE0E  ") + s +
+                        (if (sp != null) "   " + PriceWidget.priceText(sp.price, sp.pieces) else "   (zuletzt nichts)")
+                    tv.setTextColor(if (on) pal.fg else pal.muted)
+                }
+                tv = label("", 13.5f, pal.fg).apply {
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    setOnClickListener { if (!sel.remove(s)) sel.add(s); paint() }
+                }
+                paint()
+                inner.addView(tv, lp(MATCH, WRAP))
+            }
+            box.addView(ScrollView(this).apply { addView(inner) },
+                lp(MATCH, minOf(dp(42) * known.size + dp(10), (resources.displayMetrics.heightPixels * 0.5f).toInt())))
+            val row = hRow()
+            row.addView(button("Abbrechen") { d.dismiss(); showWatchList() }, lp(0, WRAP, 1f))
+            row.addView(button("SPEICHERN", true) {
+                Watch.setShops(this, w.id, known.filter { it in sel })
+                d.dismiss(); showWatchList()
+            }, lp(0, WRAP, 1.3f).apply { leftMargin = dp(8) })
+            box.addView(row, lp(MATCH, WRAP).apply { topMargin = dp(12) })
+        }
+    }
+
+    /** 1.0.41: kleine Preiskurve (Verlauf beim Beobachten), Tiefstpunkt gruen. */
+    private inner class SparkView(private val v: List<Double>) : View(this@MainActivity) {
+        private val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE; strokeWidth = dp(1.6f).toFloat(); color = pal.acc
+        }
+        private val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = PriceWidget.GREEN }
+        override fun onDraw(c: android.graphics.Canvas) {
+            if (v.size < 2) return
+            val mn = v.minOrNull() ?: return; val mx = v.maxOrNull() ?: return
+            val pad = dp(3).toFloat()
+            val w = width - 2 * pad; val h = height - 2 * pad
+            fun x(i: Int) = pad + w * i / (v.size - 1)
+            fun y(p: Double) = pad + if (mx - mn < 0.005) h / 2 else (h * (1 - (p - mn) / (mx - mn))).toFloat()
+            val path = android.graphics.Path()
+            v.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(i), y(p)) else path.lineTo(x(i), y(p)) }
+            c.drawPath(path, line)
+            val li = v.indexOf(mn)
+            c.drawCircle(x(li), y(mn), dp(2.5f).toFloat(), dot)
         }
     }
 
@@ -450,6 +544,12 @@ class MainActivity : BaseActivity() {
 
     private fun handleShare(i: Intent?) {
         // 1.0.40: aus dem Widget "Beobachtet" (Kopf = Liste, Zeile = Ergebnis dieses Produkts)
+        // 1.0.41: X im Widget -> nachfragen
+        i?.getStringExtra(PriceWidget.EXTRA_REMOVE)?.let { id ->
+            i.removeExtra(PriceWidget.EXTRA_REMOVE)
+            Watch.load(this).firstOrNull { it.id == id }?.let { w -> confirmRemove(w) { PriceWidget.renderAll(this) } }
+            return
+        }
         i?.getStringExtra(PriceWidget.EXTRA_WATCH)?.let { id ->
             i.removeExtra(PriceWidget.EXTRA_WATCH)
             val w = Watch.load(this).firstOrNull { it.id == id }
@@ -804,7 +904,7 @@ class MainActivity : BaseActivity() {
                 setBusy(false)
                 updateBalance()
                 showResult()
-                res?.let { loadRatings(app, it) }
+                res?.let { loadRatings(app, it); loadPacks(app, it) }
             }
         }
     }
@@ -838,6 +938,37 @@ class MainActivity : BaseActivity() {
             if (found > 0) {
                 app.lastResult = r.toJson()
                 if (result === r && !searching) showResult()
+            }
+        }
+    }
+
+    /**
+     * 1.0.41 Packungen + Mengenrabatt: Produktseiten der billigsten Amazon-/eBay-Angebote im WebView laden (PACK_JS),
+     * Haiku liest andere Packungsgroessen/Mengenrabatte, billigere je Stueck kommen als eigene Angebote dazu.
+     */
+    private fun loadPacks(app: Prefs, r: SearchResult) {
+        val key = app.apiKey
+        if (key.isBlank()) return
+        val cands = r.offers.filter { o -> Offer.isMarket(o.source) && Regex("/dp/|/gp/product/|/itm/").containsMatchIn(o.url) }
+            .sortedBy { it.perPiece }.take(Config.PACK_PAGES)
+        if (cands.isEmpty()) return
+        val f = PageFetcher(this)
+        f.fetchAll(cands.mapIndexed { i, o -> ShopLinks.Link("${o.source} Produkt ${i + 1}", o.url) }, PageFetcher.PACK_JS) { pages ->
+            if (isDestroyed) return@fetchAll
+            pool.execute {
+                val (found, u) = PriceSearch.packs(r.product, cands, pages, key)
+                val info = pages.joinToString("\n") { p -> "| ${p.name}: ${p.text.length} Zeichen" } + "\n" + u.debug.toString()
+                app.addCost(LogEntry(System.currentTimeMillis(), "[Packungen] ${r.product}", Config.MODELS[0].id,
+                    u.inTokens, u.outTokens, 0, u.cost, true, info.trim()))
+                handler.post {
+                    if (isDestroyed) return@post
+                    updateBalance()
+                    if (found.isEmpty()) return@post
+                    val nr = SearchResult(r.product, (r.offers + found).sortedWith(compareBy<Offer>({ it.shipping == null }, { it.perPiece })),
+                        r.hint, r.usage, r.seconds, r.imagePrice, r.termIt, r.termDe, r.sources)
+                    app.lastResult = nr.toJson()
+                    if (result === r && !searching) { result = nr; showResult(); toast("${found.size} günstigere Packung(en) gefunden") }
+                }
             }
         }
     }

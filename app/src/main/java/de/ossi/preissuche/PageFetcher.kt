@@ -258,6 +258,27 @@ class PageFetcher(private val ctx: Context) {
 })()
 """.trimIndent()
 
+        /** 1.0.41 Produktseite (Amazon/eBay): nur Bereiche mit Groessen-Auswahl, Preis und Mengenrabatt, sonst ganze
+         *  Seite. Fuer PriceSearch.packs (andere Packungsgroessen, "Risparmia 5% su 2", "Mehr kaufen, mehr sparen"). */
+        val PACK_JS = """
+(function(){
+ var re = /twister|variation|size_name|quantit|volume|multi.?buy|promo|saving|tier|bundle|coreprice|price/i;
+ var els = document.querySelectorAll('[id],[class]'); var parts = []; var used = []; var n = 0;
+ for (var i = 0; i < els.length && n < 40; i++) {
+  var e = els[i]; var key = (e.id || '') + ' ' + (typeof e.className == 'string' ? e.className : '');
+  if (!re.test(key)) continue;
+  var inside = false; for (var j = 0; j < used.length; j++) { if (used[j].contains(e)) { inside = true; break; } }
+  if (inside) continue;
+  var t = (e.innerText || '').trim().replace(/\s+/g, ' ');
+  if (t.length < 4 || t.length > 1500) continue;
+  used.push(e); parts.push(t); n++;
+ }
+ var out = parts.join('\n');
+ if (out.length < 200) out = document.body ? (document.body.innerText || '') : '';
+ return JSON.stringify({ t: out.substring(0, ${Config.PACK_MAX_CHARS}), a: '', k: 0 });
+})()
+""".trimIndent()
+
         /** Sichtbarer Text der Seite (gekuerzt) + Links mit Text (fuer die Angebots-Adressen). */
         private val JS = """
 (function(){

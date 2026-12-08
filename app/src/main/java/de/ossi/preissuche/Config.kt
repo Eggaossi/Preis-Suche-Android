@@ -126,4 +126,13 @@ object Config {
     const val DEFAULT_FRAME = 11
     /** Knoepfe 3D-Glanz */
     const val DEFAULT_BUTTON_STYLE = 2
+
+    // 1.0.41 Packungen + Mengenrabatt (Produktseiten der besten Amazon-/eBay-Angebote)
+    /** so viele Produktseiten je Suche oeffnen */
+    const val PACK_PAGES = 3
+    /** je Produktseite hoechstens so viele Zeichen an Claude */
+    const val PACK_MAX_CHARS = 6000
+    const val PACK_MAX_TOKENS = 600
+    /** Beobachten: so viele Preise je Produkt fuer den Verlauf merken */
+    const val HISTORY_MAX = 200
 }

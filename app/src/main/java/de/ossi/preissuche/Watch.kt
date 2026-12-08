@@ -18,6 +18,17 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** 1.0.41: bester Preis einer einzelnen Quelle (Shop) eines beobachteten Produkts. */
+class ShopPrice(var price: Double, var prev: Double? = null, var pieces: Int = 1, var shop: String = "", var url: String = "") {
+    val change: Double? get() = prev?.let { price - it }
+    fun toJson(): JSONObject = JSONObject().put("p", price).put("prev", prev ?: JSONObject.NULL).put("stk", pieces)
+        .put("shop", shop).put("url", url)
+    companion object {
+        fun from(o: JSONObject) = ShopPrice(o.optDouble("p", 0.0), Offer.num(o.opt("prev")), o.optInt("stk", 1),
+            o.optString("shop"), o.optString("url"))
+    }
+}
+
 /**
  * 1.0.40 "Beobachten" (Wunsch Nutzer 08.12.2026, Vorbild Jobsuche): Produkte auf eine Liste setzen, die App prueft sie
  * alle paar Stunden/Tage im Hintergrund (WorkManager) und zeigt Pfeile: runter = billiger, rauf = teurer.
@@ -43,7 +54,19 @@ class WatchItem(
     var error: String = "",
     /** ganzes Ergebnis der letzten Pruefung (Antippen zeigt die Liste, ohne neue Suche) */
     var resultJson: String = "",
+    /** 1.0.41: gewaehlte Shops (Quellen-Namen); leer = nur der beste Preis aller Shops */
+    val shops: MutableList<String> = mutableListOf(),
+    /** 1.0.41: bester Preis je Quelle bei der letzten Pruefung */
+    val perShop: MutableMap<String, ShopPrice> = LinkedHashMap(),
+    /** 1.0.41: Preisverlauf (Zeit, bester Preis je Stueck) */
+    val history: MutableList<Pair<Long, Double>> = mutableListOf(),
 ) {
+    /** 1.0.41: Tiefstpreis seit Beginn (mit Datum) */
+    val low: Pair<Long, Double>? get() = history.minByOrNull { it.second }
+    /** aktueller Preis ist der tiefste seit Beginn (und es gibt mehr als eine Pruefung) */
+    val atLow: Boolean get() { val p = price ?: return false; val l = low ?: return false
+        return history.size > 1 && p <= l.second + 0.004 }
+
     /** Aenderung seit der Pruefung davor (negativ = billiger) */
     val change: Double? get() { val p = price; val o = prev; return if (p != null && o != null) p - o else null }
 
@@ -51,12 +74,24 @@ class WatchItem(
         .put("kind", kind).put("neu", wantNew).put("gebr", wantUsed).put("lokal", onlyLocal)
         .put("p", price ?: JSONObject.NULL).put("prev", prev ?: JSONObject.NULL).put("stk", pieces)
         .put("shop", shop).put("url", url).put("t", checked).put("err", error).put("res", resultJson)
+        .put("shops", JSONArray().apply { shops.forEach { put(it) } })
+        .put("per", JSONObject().apply { perShop.forEach { (k, v) -> put(k, v.toJson()) } })
+        .put("hist", JSONArray().apply { history.forEach { put(JSONArray().put(it.first).put(it.second)) } })
 
     companion object {
-        fun from(o: JSONObject) = WatchItem(o.optString("id"), o.optString("name"), o.optString("it"),
-            o.optString("de"), o.optString("kind"), o.optBoolean("neu", true), o.optBoolean("gebr", false),
-            o.optBoolean("lokal", false), Offer.num(o.opt("p")), Offer.num(o.opt("prev")), o.optInt("stk", 1),
-            o.optString("shop"), o.optString("url"), o.optLong("t"), o.optString("err"), o.optString("res"))
+        fun from(o: JSONObject): WatchItem {
+            val w = WatchItem(o.optString("id"), o.optString("name"), o.optString("it"),
+                o.optString("de"), o.optString("kind"), o.optBoolean("neu", true), o.optBoolean("gebr", false),
+                o.optBoolean("lokal", false), Offer.num(o.opt("p")), Offer.num(o.opt("prev")), o.optInt("stk", 1),
+                o.optString("shop"), o.optString("url"), o.optLong("t"), o.optString("err"), o.optString("res"))
+            o.optJSONArray("shops")?.let { a -> for (i in 0 until a.length()) w.shops.add(a.optString(i)) }
+            o.optJSONObject("per")?.let { p -> p.keys().forEach { k -> p.optJSONObject(k)?.let { w.perShop[k] = ShopPrice.from(it) } } }
+            o.optJSONArray("hist")?.let { a -> for (i in 0 until a.length()) a.optJSONArray(i)?.let {
+                w.history.add(Pair(it.optLong(0), it.optDouble(1))) } }
+            // aeltere Eintraege (1.0.40) ohne Verlauf: ersten Preis uebernehmen
+            if (w.history.isEmpty() && w.price != null && w.checked > 0) w.history.add(Pair(w.checked, w.price!!))
+            return w
+        }
     }
 }
 
@@ -145,12 +180,36 @@ object Watch {
             w.shop = if (b.shop.equals(b.source, true) || b.shop.isBlank()) b.source else "${b.source} · ${b.shop}"
             w.url = b.url
             w.error = ""
+            w.history.add(Pair(System.currentTimeMillis(), b.perPiece))
+            while (w.history.size > Config.HISTORY_MAX) w.history.removeAt(0)
         } else {
             w.error = "nichts gefunden"
+        }
+        // 1.0.41: bester Preis je Quelle (fuer "Shops auswaehlen"); Pfeil je Shop
+        local.groupBy { it.source.ifBlank { it.shop } }.forEach { (src, list) ->
+            val sb = bestOf(list) ?: return@forEach
+            val old = w.perShop[src]
+            if (old == null) w.perShop[src] = ShopPrice(sb.perPiece, null, sb.pieces, sb.shop, sb.url)
+            else {
+                if (Math.abs(old.price - sb.perPiece) > 0.004) old.prev = old.price
+                old.price = sb.perPiece; old.pieces = sb.pieces; old.shop = sb.shop; old.url = sb.url
+            }
         }
         w.checked = System.currentTimeMillis()
         w.resultJson = r.toJson()
     }
+
+    /** 1.0.41: gewaehlte Shops eines Produkts speichern */
+    fun setShops(ctx: Context, id: String, shops: List<String>) {
+        val list = load(ctx)
+        list.firstOrNull { it.id == id }?.let { it.shops.clear(); it.shops.addAll(shops) }
+        save(ctx, list)
+        PriceWidget.renderAll(ctx)
+    }
+
+    /** 1.0.41: Durchsichtigkeit des Widgets in Prozent (0 = deckend), wie Jobsuche */
+    fun transparency(ctx: Context): Int = sp(ctx).getInt("durchsicht", 0).coerceIn(0, 90)
+    fun setTransparency(ctx: Context, v: Int) { sp(ctx).edit().putInt("durchsicht", v.coerceIn(0, 90)).apply(); PriceWidget.renderAll(ctx) }
 
     /** Hintergrund-Pruefung im eingestellten Abstand planen (leere Liste = abbestellen). */
     fun plan(ctx: Context) {

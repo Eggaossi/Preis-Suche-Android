@@ -406,23 +406,23 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
 08.12.2026: 1.0.40 am Handy GETESTET (Shelly 1PM Gen3): BEOBACHTEN-Knopf, Knopf LISTE und Widget (Blueprint, Kopf, Stand,
   Zeile mit Preis) GEHEN. Hintergrund-Pruefung (JETZT PRUEFEN / Widget PRUEFEN) noch nicht getestet.
 08.12.2026: Widget PRUEFEN im Hintergrund GETESTET (Stand 14:32 -> 14:34, App zu) - WebViews laden auch ohne App.
-GESAMMELT FUER DEN NAECHSTEN BUILD (5 von 6):
-  1. Geizhals-Versand gilt fuer Oesterreich (geizhals.at, hloc=eu): BESTER war "Elektroshop Wagner AT 12,05 Versand gratis"
-     -> Versand nach Italien ist dort NICHT bekannt: Geizhals-Angebote mit versand null, ausser Italien steht dabei.
-     Dazu: Geizhals-Haendler ohne Namen zeigte "SHOP PRUEFEN" + "Firmensitz Deutschland".
-  2. Beobachten: je Produkt SHOPS AUSWAEHLEN (Nutzer: "wenn ich auswaehlen koennte welche alles"): in LISTE je Produkt
-     Haken je Quelle (Trovaprezzi, Amazon.it, eBay.it ...); Widget zeigt je gewaehltem Shop eine Zeile mit Preis + Pfeil
-     (Pfeil je Shop). Konzept vor dem Bauen bestaetigen lassen.
-  3. Widget: ENTFERNEN je Produkt (Knopf X in der Zeile -> App fragt "Nicht mehr beobachten?").
-  4. PACKUNGEN + MENGENRABATT (Nutzer: "tscheckn bei mehreren, nimm 2 oder so"): Anlass Amazon.it Shelly 1PM Gen3
-     1 Pezzo 17,49 / 2 Pezzi 27,65 (= 13,83 je Stueck) - die Trefferliste zeigt nur eine Groesse. Plan: nach dem Auslesen
-     die Produktseite des besten Amazon.it/.de- und eBay-Angebots im WebView oeffnen (wie Geizhals follow / Bewertungen) und
-     lesen: Groessen-Auswahl ("Taglia: 1 Pezzo / 2 Pezzi", "Anzahl"), Mengenrabatt ("Risparmia x% su 2", eBay "Mehr kaufen,
-     mehr sparen"/"Acquista di piu"). Ergebnis als zusaetzliches Angebot mit stueck = n und hinweis "2er-Packung"/"ab 2
-     Stueck -x%". Kosten: ein kleiner Haiku-Aufruf, ca. 5-10 s laenger.
-  5. WIDGET-RAHMEN wie in der App (Nutzer: "und beim widget der rahmen?"): statt einfachem Tuerkis-Strich den in der App
-     gewaehlten Rahmen (Vorgabe Neon-Ecken, Frames.kt) und die Design-Farben - Rahmen als Bitmap in Widget-Groesse zeichnen
-     (setImageViewBitmap, Groesse aus AppWidgetManager.getAppWidgetOptions), dazu Regler Durchsichtigkeit wie Jobsuche.
+08.12.2026 Version 1.0.41 (6 gesammelte Punkte, Nutzer: "Bau"):
+  (1) Geizhals-Versand gilt fuer AT: Prompt + App setzen versand null, ausser "ital" in lieferzeit/hinweis.
+  (2) Beobachten SHOPS WAEHLEN: WatchItem.shops (gewaehlte Quellen) + perShop (ShopPrice je Quelle: Preis je Stueck, prev,
+      Stueck, Haendler, Link) bei jeder Pruefung; LISTE: je Produkt Zeilen der Shops mit Preis/Pfeil, "SHOPS WAEHLEN/
+      AENDERN" -> Haken-Liste (bekannte + Seiten der Suche); Widget: je gewaehltem Shop eine Zeile "Name · Shop".
+  (3) Widget-Zeile mit X (z_x, Fill-in EXTRA_REMOVE) -> App fragt "Nicht mehr beobachten?".
+  (4) PACKUNGEN + MENGENRABATT: nach der Anzeige loadPacks: Produktseiten der Config.PACK_PAGES (3) billigsten
+      Amazon/eBay-Angebote (/dp/ /gp/product/ /itm/) mit PageFetcher.PACK_JS (Bereiche twister/variation/quantity/
+      volume/promo/price, max 6000 Zeichen) -> PriceSearch.packs (Haiku, 600 Tokens): nur je Stueck billigere als neue
+      Angebote (stueck n, hinweis "2er-Packung"), Protokoll "[Packungen] <Produkt>", Meldung "n guenstigere Packung(en)".
+      Gilt nur fuer die Suche, nicht fuer Beobachten.
+  (5) WIDGET-RAHMEN: Hintergrund-Bitmap (PriceWidget.frameBitmap) in Widget-Groesse (max 2 px/dp) mit Design-Farbe
+      pal.bg + FrameDrawable des App-Rahmens (prefs.frame; "Ohne" = feine Linie), Textfarben aus dem Design;
+      Durchsichtigkeit 0/25/50/75 % (Watch.transparency) im Fenster BEOBACHTET; neu bei Groessenaenderung.
+  (6) PREISVERLAUF: WatchItem.history (Zeit, bester Preis je Stueck, max Config.HISTORY_MAX 200), low/atLow;
+      LISTE: "Tiefstpreis x am TT.MM. · jetzt y" + kleine Kurve (SparkView, Tiefpunkt gruen); Widget "TIEF" beim Tiefstpreis.
+  JS (JS, SELLER_JS, PACK_JS) mit node --check geprueft. NUR gebaut, NICHT am Handy getestet.
 
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?

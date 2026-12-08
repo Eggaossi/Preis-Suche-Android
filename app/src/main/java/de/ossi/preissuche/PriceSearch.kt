@@ -195,6 +195,66 @@ object PriceSearch {
         return AD_WORDS.any { a.contains(it) || r.contains(it) }
     }
 
+    /**
+     * 1.0.41 Packungen + Mengenrabatt: die Produktseiten der besten Amazon-/eBay-Angebote (Handy-WebView, PACK_JS)
+     * auf andere Packungsgroessen ("2 Pezzi 27,65") und Mengenrabatt ("Risparmia 5% su 2", "Mehr kaufen, mehr sparen")
+     * lesen. Liefert neue Angebote (stueck = n), nur wenn je Stueck billiger als das Ausgangsangebot.
+     */
+    fun packs(product: String, base: List<Offer>, pages: List<Page>, key: String): Pair<List<Offer>, Usage> {
+        val usage = Usage()
+        val good = pages.mapIndexedNotNull { i, p -> if (p.ok) Pair(i, p) else null }
+        if (good.isEmpty()) { usage.note("keine Produktseite lesbar"); return Pair(emptyList(), usage) }
+        val m = Config.MODELS[0]
+        val system = """
+Du bekommst den Text von Produktseiten aus Online-Shops (Amazon, eBay) zum Produkt "$product".
+Suche NUR nach: (a) anderen Packungsgroessen/Stueckzahlen DESSELBEN Produkts mit Preis (z.B. "1 Pezzo 17,49 € /
+2 Pezzi 27,65 €", "Anzahl: 4 Stück", "Confezione da 2"), (b) Mengenrabatt ("Risparmia 5% acquistando 2",
+"Mehr kaufen, mehr sparen: 2 Stück je 15,90 €", "Acquista di più e risparmia", Staffelpreise).
+Gib je Fund den GESAMTPREIS fuer diese Menge ("preis") und die Stueckzahl ("stueck"). Bei Rabatt "x% ab 2": rechne
+den Preis fuer 2 Stueck aus. Versand: wie auf der Seite fuer die Menge, sonst wie beim Einzelstueck, sonst null.
+Nichts erfinden. Andere Produkte, Zubehoer, Bundles mit anderen Teilen: weglassen. Nichts gefunden: leere Liste.
+Antworte NUR mit JSON: {"angebote":[{"seite":1,"preis":0,"stueck":2,"versand":null,"hinweis":"2er-Packung"}]}
+""".trim()
+        val sb = StringBuilder()
+        good.forEach { (i, p) ->
+            val b = base.getOrNull(i)
+            sb.append("\n===== Seite ${i + 1}: ${p.name}")
+            if (b != null) sb.append(" (Einzelangebot: ${b.price} €, Versand ${b.shipping ?: "unbekannt"}, ${b.pieces} Stueck)")
+            sb.append(" =====\n").append(p.text.take(Config.PACK_MAX_CHARS)).append("\n")
+        }
+        return try {
+            val body = JSONObject().put("model", m.id).put("max_tokens", Config.PACK_MAX_TOKENS)
+                .put("thinking", JSONObject().put("type", "disabled"))
+                .put("system", system)
+                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", sb.toString())))
+            val resp = post(body, key, usage)
+            addUsage(resp, m, usage)
+            val txt = textOf(resp)
+            usage.note(resp.optString("stop_reason") + ": \"" + txt.replace(Regex("\\s+"), " ").take(Config.ANSWER_START_CHARS) + "\"")
+            val arr = extractJson(txt)?.optJSONArray("angebote") ?: JSONArray()
+            val out = ArrayList<Offer>()
+            for (k in 0 until arr.length()) {
+                val o = arr.optJSONObject(k) ?: continue
+                val idx = o.optInt("seite", 0) - 1
+                val b = base.getOrNull(idx) ?: continue
+                val page = pages.getOrNull(idx) ?: continue
+                val n = o.optInt("stueck", 1)
+                val price = Offer.num(o.opt("preis")) ?: continue
+                if (n < 2 || price <= 0.0) continue
+                val ship = Offer.num(o.opt("versand")) ?: b.shipping
+                val offer = Offer(b.shop, b.source, price, ship, b.delivery, b.condition, page.url,
+                    o.optString("hinweis").ifBlank { "${n}er-Packung" }, b.trust, b.seller, b.similar, b.rating, n)
+                // nur wenn je Stueck wirklich billiger
+                if (offer.perPiece < b.perPiece - 0.01) out.add(offer)
+            }
+            usage.note("${out.size} billigere Packung(en)/Mengenrabatt")
+            Pair(out, usage)
+        } catch (e: Exception) {
+            usage.note("Fehler: " + (e.message ?: e.javaClass.simpleName).take(120))
+            Pair(emptyList(), usage)
+        }
+    }
+
     fun shortTerms(q: String, key: String): Pair<SearchTerms, Usage> {
         val usage = Usage()
         val fallback = q.replace(Regex("\\(.*?\\)"), " ").replace(Regex("\\s+"), " ").trim()
@@ -388,7 +448,8 @@ REGELN:
   nicht die gesponserten. Hat eine Seite passende Treffer (auch nur ähnliche), nimm von ihr MINDESTENS das billigste -
   keine Seite mit Treffern weglassen.
 - Geizhals-Produktseite: die Händler-Liste mit Preisen und Versand nach $land nehmen ("shop" = Name des Händlers
-  genau wie dort, z.B. "computeruniverse.at", NIE "Geizhals Händler"). Die App hat
+  genau wie dort, z.B. "computeruniverse.at", NIE "Geizhals Händler"). Geizhals ist eine Seite aus Österreich: die
+  Versandkosten dort gelten für Österreich - "versand" NUR setzen, wenn ausdrücklich Italien dabeisteht, sonst null. Die App hat
   dort schon das passende Produkt geöffnet: diese Händler sind "aehnlich": false (außer der Produktname oben auf der
   Seite hat eine andere Baugröße/Serie als die Suche). Vergleiche nur im Kopf, schreib KEINEN Vergleich und keine Überlegungen auf.
   Insgesamt höchstens ${Config.EXTRACT_MAX_OFFERS}. "quelle" muss genau der Seitenname aus "=====" sein.
@@ -470,6 +531,10 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
                 val h = o.optString("hinweis")
                 if (h.contains("Bewertung", true) || h.contains("unbekannt", true)) o.put("hinweis", "")
             }
+            // 1.0.41: Geizhals-Versand gilt fuer Oesterreich ("Versand gratis" = innerhalb AT) -> unbekannt, ausser
+            // Italien steht ausdruecklich dabei (BESTER war "Elektroshop Wagner AT 12,05 Versand gratis")
+            if (src.equals("Geizhals", true) && !Regex("ital", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(o.optString("lieferzeit") + " " + o.optString("hinweis"))) o.put("versand", JSONObject.NULL)
             // 1.0.40: Geizhals ohne Haendlernamen ("Geizhals Händler") -> nur die Quelle zeigen
             if (src.equals("Geizhals", true) && (shp.contains("geizhals", true) || shp.contains("ändler", true) ||
                     shp.contains("andler", true))) o.put("shop", src)
