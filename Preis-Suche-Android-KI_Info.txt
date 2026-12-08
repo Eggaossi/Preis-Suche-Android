@@ -380,11 +380,21 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   Amazon-App), "passt nicht" weg, BESTER Geizhals 161,34, 9 Angebote, 0,005 $, 18 s. "Nur Italien" EIN noch nicht geprueft.
 08.12.2026 REGEL NEU (Nutzer): erst 6 Verbesserungen sammeln, dann bauen (vorher 3).
 
-GESAMMELT FUER DEN NAECHSTEN BUILD (2 von 6):
+08.12.2026: 1.0.39 Scan eines Amazon-Etiketts (FNSKU X002LRO7QV, "New - Shelly 1PM Ge...forderlich (2 Stück)"): Begriffe
+  richtig "Shelly 1PM Gen4", BESTER Amazon.it 42,99 (2 Stueck), 4 Angebote, 0,003 $. Amazon.it/.de "nur Trefferkaesten (14/16)"
+  GEHT. Trovaprezzi diesmal Cloudflare-Pruefung (310 Zeichen, wird NICHT umgangen), Geizhals leer (0 Links, einmalig?).
+GESAMMELT FUER DEN NAECHSTEN BUILD (5 von 6):
   1. Geizhals: Shopname "Geizhals Haendler" statt des echten Haendlers (computeruniverse.at) -> Haendlername von der
      Produktseite nehmen bzw. App korrigiert generische Namen.
   2. eBay.it "Logitech MX Brio 705 Business" trotz Prompt-Regel ("705"/"for Business" kein Zusatz) als AEHNLICH ->
      App korrigiert selbst (Zusatz nur 705/Business/Farbe/Artikelnummer -> aehnlich false).
+  3. Scan: Etikett-Text sauber ins Suchfeld - "New - "/"Neu - "/"Nuovo - " vorne weg, abgeschnittene Woerter mit "..."
+     ("Ge...forderlich") weg; Feld zeigte "New - Shelly 1PM Ge..forderlich (2 Stuck)".
+  4. Scan: Code X00... (10 Zeichen) = Amazon-Lagernummer (FNSKU), nicht im Netz suchbar -> Erklaerung im Scan wie bei EAN,
+     nicht vorwaehlen.
+  5. STUECKPREIS bei Packungen: Suche "2 Stueck", Angebote mit 1 / 2 / 4 Stueck wurden direkt verglichen (eBay.de 1 Stueck
+     24,57 als "-18,42 EUR" billiger, Amazon.de 4 Stueck 79,62). Claude liefert "stueck" je Angebot, App zeigt "= x EUR je
+     Stueck" und vergleicht bei unterschiedlicher Stueckzahl je Stueck.
 
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
