@@ -426,7 +426,10 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
 
 08.12.2026: 1.0.41 am Handy GETESTET (Shelly 1PM Gen3): PACKUNGEN GEHEN - Amazon.it 2 Stueck 27,65 = 13,83 je Stueck ist
   BESTER (genau der Preis aus der Amazon-App), Unterschiede "je Stk", 16 Angebote, Geizhals nicht mehr vorne.
-GESAMMELT FUER DEN NAECHSTEN BUILD (3 von 6):
+08.12.2026: Beobachten-Pruefung 14:59 OK (Amazon.it 17,49, Pfeil "▲ 5,44" kam nur vom alten falschen Geizhals-Preis),
+  zweite Pruefung 15:00 (Widget-Knopf gleich hinterher, im Hintergrund) "Kein Internet (Server nicht gefunden)".
+  Verlauf-Kurve + "Tiefstpreis 12,05 am 08.12." werden angezeigt (Tiefstpreis ebenfalls vom alten Geizhals-Preis).
+GESAMMELT FUER DEN NAECHSTEN BUILD (5 von 6):
   1. Zubehoer rutscht durch: "Trovaprezzi · Amazon.it Marketplace 12,13 AEHNLICH - Halterung fuer Shelly-Relais, kein Relais"
      -> App wirft Angebote raus, deren hinweis "kein <Produkt>", "Zubehör", "Halterung", "Ersatzteil", "Hülle", "Kabel fuer"
      sagt (Liste in Config), Prompt nochmal deutlich.
@@ -435,6 +438,11 @@ GESAMMELT FUER DEN NAECHSTEN BUILD (3 von 6):
   3. Shop direkt aus dem ERGEBNIS beobachten (Nutzer erwartete es dort: "Oben die Reiter ... Amazon eBay in Beobachtung tun"):
      ist ein Reiter gewaehlt (z.B. Amazon.it), heisst der Knopf "AMAZON.IT BEOBACHTEN" und fuegt das Produkt (falls neu) mit
      diesem Shop hinzu bzw. haengt den Shop an; perShop sofort aus dem angezeigten Ergebnis fuellen (ohne neue Pruefung).
+  4. "VERLAUF ZURUECKSETZEN" je Produkt in der LISTE (prev, history, perShop.prev leeren) - fuer falsche Pfeile/Tiefstpreise
+     wie nach dem Geizhals-Update.
+  5. Netzfehler bei der Hintergrund-Pruefung ("Kein Internet (Server nicht gefunden)" im Hintergrund, Handy war online):
+     alten Preis/Ergebnis behalten, Fehler grau "zuletzt ohne Netz, Preis von <Stand>" statt orange; WatchWorker gibt
+     Result.retry() (WorkManager versucht spaeter neu, Backoff), Stand nicht ueberschreiben.
 
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
