@@ -283,6 +283,18 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
       (-a<nr>.html) mit den meisten Suchwoertern, laedt ihn und liest DIESE Seite (Haendler mit Preisen). Kein Treffer ->
       Suchseite wie bisher. Scrollen bei Geizhals dafuer aus.
   NUR gebaut, NICHT am Handy getestet (Geizhals-Linkmuster -a<nr>.html nicht live geprueft).
+08.12.2026 Version 1.0.27 SCAN (Nutzer: "Bau", Mockups preissuche_scan_live.png + preissuche_scan.png abgenommen):
+  - Chip "Scan" -> ScanActivity (ComponentActivity, eigene Datei ScanActivity.kt): CameraX-Live-Bild (FIT_CENTER, 4:3),
+    Fenster in der Mitte (ScanOverlay, Rest abgedunkelt), nur was im Fenster liegt zaehlt; Text-Felder in acc, Codes in
+    warn live umrahmt (alle 350 ms, Liste haelt 1,5 s). Zoom: zwei Finger + Schieber rechts (ZoomBar, linearZoom) + "+/-",
+    Antippen = scharfstellen, Licht, Galerie (ganzes Bild, ohne Fenster). Kamera/Zoom/Fokus aus Foto-Uebersetzer-Android.
+  - Erkennung am Handy: ML Kit text-recognition 16.0.1 + barcode-scanning 17.3.0 (gebuendelt, offline, 0 $).
+    Rueckgabe "lines" + "codes" ("EAN|..." / "QR|..." / "Code|...").
+  - MainActivity.showScanResult: Dialog SCAN-ERGEBNIS: Code antippen = als Begriff (QR mit Adresse = oeffnen), Zeilen
+    antippen = an/aus (Reihenfolge des Antippens, "Type/Typ/Tipo/Model..." vorne weg), Feld SUCHEN NACH bearbeitbar,
+    DAS SUCHEN, "Mit KI erkennen" (= Foto wie bisher), "Neu scannen".
+  - Neu: Berechtigung CAMERA (Abfrage beim ersten Scan), Abhaengigkeiten activity-ktx 1.9.3, camera-* 1.4.2.
+  NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

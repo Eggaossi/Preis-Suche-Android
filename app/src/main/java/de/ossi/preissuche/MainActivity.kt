@@ -221,6 +221,95 @@ class MainActivity : BaseActivity() {
         // Foto / Bild als kleine Knoepfe (1.0.19, vorher eigene Reihe)
         chipRow.addView(chip("Foto", false) { takePhoto() }, lp(WRAP, WRAP).apply { leftMargin = dp(12) })
         chipRow.addView(chip("Bild", false) { pickImage() }, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
+        chipRow.addView(chip("Scan", false) { openScan() }, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
+    }
+
+    // ---------- Scan (1.0.27): Text + Strichcode am Handy lesen, dann auswaehlen, was gesucht wird ----------
+
+    private fun openScan() {
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(this, ScanActivity::class.java), REQ_SCAN)
+        } catch (_: Exception) {
+            toast("Scan lässt sich nicht öffnen")
+        }
+    }
+
+    /** "Type ALPHA2 25-40 180" -> "ALPHA2 25-40 180" (Beschriftung vor dem Modell weg). */
+    private fun cleanLine(s: String) =
+        s.replace(Regex("^(Type|Typ|Tipo|Model|Modell|Modello)\\s*[:.]?\\s+", RegexOption.IGNORE_CASE), "").trim()
+
+    private fun showScanResult(codes: List<String>, lines: List<String>) {
+        val chosen = LinkedHashSet<Int>()
+        dialogBox("SCAN-ERGEBNIS") { d, box ->
+            box.addView(label("Tippe an, was gesucht werden soll (mehrere gehen zusammen). Gelesen am Handy, kostet nichts.",
+                12f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(4) })
+            val term = edit("", "Suchbegriff", InputType.TYPE_CLASS_TEXT).apply {
+                background = rounded(alpha(Color.BLACK, 0x70), alpha(pal.acc, 0x90), 10f)
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+            }
+            val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val rows = ArrayList<TextView>()
+            fun paintRow(tv: TextView, on: Boolean) {
+                tv.setTextColor(if (on) pal.fg else pal.muted)
+                tv.background = rounded(alpha(pal.acc, if (on) 0x40 else 0x08), alpha(pal.acc, if (on) 0xD0 else 0x50), 8f)
+            }
+            fun refreshTerm() {
+                term.setText(chosen.map { cleanLine(lines[it]) }.joinToString(" "))
+                term.setSelection(term.text.length)
+            }
+            if (codes.isNotEmpty()) {
+                inner.addView(caption("CODE"), lp(MATCH, WRAP).apply { topMargin = dp(8) })
+                codes.forEach { c ->
+                    val tag = c.substringBefore("|")
+                    val v = c.substringAfter("|")
+                    val url = v.startsWith("http://") || v.startsWith("https://")
+                    inner.addView(label("$tag  $v" + if (url) "   (öffnen)" else "   (suchen)", 13.5f, pal.warn, true).apply {
+                        maxLines = 2
+                        setPadding(dp(10), dp(8), dp(10), dp(8))
+                        background = rounded(alpha(pal.warn, 0x20), alpha(pal.warn, 0xA0), 8f)
+                        setOnClickListener {
+                            if (url) { d.dismiss(); openUrl(v) }
+                            else { chosen.clear(); rows.forEach { r -> paintRow(r, false) }; term.setText(v); term.setSelection(v.length) }
+                        }
+                    }, lp(MATCH, WRAP).apply { topMargin = dp(5) })
+                }
+            }
+            if (lines.isNotEmpty()) {
+                inner.addView(caption("TEXT AUF DEM BILD"), lp(MATCH, WRAP).apply { topMargin = dp(10) })
+                lines.forEachIndexed { i, t ->
+                    val tv = label(t, 13.5f, pal.muted).apply {
+                        maxLines = 2
+                        setPadding(dp(10), dp(8), dp(10), dp(8))
+                    }
+                    paintRow(tv, false)
+                    tv.setOnClickListener {
+                        if (!chosen.remove(i)) chosen.add(i)
+                        paintRow(tv, i in chosen)
+                        refreshTerm()
+                    }
+                    rows.add(tv)
+                    inner.addView(tv, lp(MATCH, WRAP).apply { topMargin = dp(5) })
+                }
+            }
+            val sv = ScrollView(this).apply { addView(inner) }
+            val n = codes.size + lines.size
+            box.addView(sv, lp(MATCH, minOf(dp(46) * n + dp(40), (resources.displayMetrics.heightPixels * 0.45f).toInt())))
+            box.addView(caption("SUCHEN NACH"), lp(MATCH, WRAP).apply { topMargin = dp(10) })
+            box.addView(term, lp(MATCH, WRAP).apply { topMargin = dp(4) })
+            box.addView(button("DAS SUCHEN", true) {
+                val q = term.text.toString().trim()
+                if (q.isBlank()) { toast("Bitte eine Zeile antippen oder einen Begriff eingeben"); return@button }
+                d.dismiss()
+                clearImage()
+                field.setText(q)
+                startSearch()
+            }.apply { background = knob(pal.acc, true, 22f); letterSpacing = 0.1f }, lp(MATCH, WRAP).apply { topMargin = dp(12) })
+            val r2 = hRow()
+            r2.addView(button("Mit KI erkennen") { d.dismiss(); takePhoto() }, lp(0, WRAP, 1f))
+            r2.addView(button("Neu scannen") { d.dismiss(); openScan() }, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+            box.addView(r2, lp(MATCH, WRAP).apply { topMargin = dp(8) })
+        }
     }
 
     private fun updateBalance() {
@@ -316,6 +405,12 @@ class MainActivity : BaseActivity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
+        if (requestCode == REQ_SCAN) {
+            val codes = data?.getStringArrayListExtra("codes").orEmpty()
+            val lines = data?.getStringArrayListExtra("lines").orEmpty()
+            if (codes.isNotEmpty() || lines.isNotEmpty()) showScanResult(codes, lines)
+            return
+        }
         if (requestCode == REQ_IMAGE) {
             val uri = data?.data ?: return
             if (takeImage(uri)) toast("Bild übernommen - jetzt SUCHEN")
@@ -889,6 +984,7 @@ class MainActivity : BaseActivity() {
     companion object {
         private const val REQ_IMAGE = 7
         private const val REQ_PHOTO = 8
+        private const val REQ_SCAN = 9
         /** Laengste Seite fuer Bilder an Claude (mehr bringt nichts, kostet nur Tokens). */
         private const val IMAGE_MAX_PX = 1568
     }
