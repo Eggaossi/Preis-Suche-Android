@@ -214,17 +214,36 @@ class MainActivity : BaseActivity() {
             prefs.wantNew = !prefs.wantNew
             if (!prefs.wantNew && !prefs.wantUsed) prefs.wantUsed = true
             buildChips()
+            searchAgain()
         })
         chipRow.addView(chip("Gebraucht", prefs.wantUsed) {
             prefs.wantUsed = !prefs.wantUsed
             if (!prefs.wantNew && !prefs.wantUsed) prefs.wantNew = true
             buildChips()
+            searchAgain()
         }, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
         chipRow.addView(chip("Nur " + Config.COUNTRIES[prefs.country].first, prefs.onlyLocalShops) {
             prefs.onlyLocalShops = !prefs.onlyLocalShops
             buildChips()
+            // 1.0.37: Einschalten filtert die vorhandene Liste sofort (kostet nichts), Ausschalten sucht neu
+            if (prefs.onlyLocalShops) showResult() else searchAgain()
         }, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
         // Foto / Bild / Scan: seit 1.0.34 eigene Zeile darunter (onCreate)
+    }
+
+    /** 1.0.37: Nach Antippen eines Filter-Chips gleich neu suchen (vorher musste man SUCHEN nochmal druecken),
+     *  aber nur wenn schon ein Ergebnis da ist, ein Begriff im Feld steht und kein Bild auf Erkennung wartet. */
+    private fun searchAgain() {
+        if (searching || result == null || pendingImage != null || field.text.isBlank()) return
+        startSearch()
+    }
+
+    /** 1.0.37: "Nur <Land>": Angebot aus diesem Land? Quelle zaehlt zuerst (Trovaprezzi = italienische Shops),
+     *  sonst der Shopname (computeruniverse.at). Unbekannt = bleibt drin. */
+    private fun isLocal(o: Offer): Boolean {
+        val code = Config.COUNTRIES[prefs.country].second
+        val c = ShopLinks.countryOf(o.source) ?: ShopLinks.countryOf(o.shop) ?: return true
+        return c == code
     }
 
     // ---------- Scan (1.0.27): Text + Strichcode am Handy lesen, dann auswaehlen, was gesucht wird ----------
@@ -629,7 +648,8 @@ class MainActivity : BaseActivity() {
             val f = PageFetcher(this)
             fetcher = f
             f.fetchAll(ShopLinks.forSearch(terms.termIt, terms.termDe, terms.kind,
-                wantNew = opt.wantNew, wantUsed = opt.wantUsed)) { pages ->
+                wantNew = opt.wantNew, wantUsed = opt.wantUsed,
+                onlyCountry = if (opt.onlyLocal) opt.countryCode else null)) { pages ->
                 fetcher = null
                 if (isDestroyed) {
                     searching = false
@@ -769,29 +789,34 @@ class MainActivity : BaseActivity() {
                 "auf Teilen > Preis-Suche.", 13f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(14) })
             return
         }
+        // 1.0.37: "Nur <Land>" blendet Angebote aus anderen Laendern aus (auch in einer aelteren Liste)
+        val local = prefs.onlyLocalShops
+        val offers = if (local) r.offers.filter { isLocal(it) } else r.offers
+        val hidden = r.offers.size - offers.size
         // Kompakt (1.0.19): eine graue Zeile statt "GESUCHT"-Kasten
-        infoLeft.text = (if (r.product.isNotBlank()) r.product + " · " else "") + "${r.offers.size} Angebote"
+        infoLeft.text = (if (r.product.isNotBlank()) r.product + " · " else "") + "${offers.size} Angebote" + (if (hidden > 0) " ($hidden ausgeblendet)" else "")
         infoRight.text = "${r.seconds} s · ${dollar3(r.usage.cost)}"
         r.imagePrice?.let {
             results.addView(label("Preis auf deinem Bild: ${euro(it)} (nur zum Vergleich)", 11f, pal.muted),
                 lp(MATCH, WRAP).apply { topMargin = dp(2) })
         }
 
-        if (r.offers.isEmpty()) {
+        if (offers.isEmpty()) {
             results.addView(label("Keine passenden Angebote gefunden. Versuch es genauer (Marke + Modell) " +
                 "oder schau selbst nach.", 14f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(10) })
         } else {
             // Reiter: Alle | je Quelle (mit Anzahl). Quellen ohne Angebot grau mit 0, nicht geladene grau mit X
             // (1.0.19: Quellen-Reihe und Reiter-Reihe zusammengelegt)
-            val groups = r.offers.groupBy { it.source.ifBlank { it.shop } }
+            val groups = offers.groupBy { it.source.ifBlank { it.shop } }
             if (sourceFilter?.let { !groups.containsKey(it) } == true) sourceFilter = null
             val tabs = hRow()
-            tabs.addView(chip("Alle ${r.offers.size}", sourceFilter == null) { sourceFilter = null; showResult() })
+            tabs.addView(chip("Alle ${offers.size}", sourceFilter == null) { sourceFilter = null; showResult() })
             groups.entries.sortedBy { it.value.minOf { o -> o.total } }.forEach { (src, list) ->
                 tabs.addView(chip("$src ${list.size}", sourceFilter == src) { sourceFilter = src; showResult() },
                     lp(WRAP, WRAP).apply { leftMargin = dp(6) })
             }
-            r.sources.filter { (name, _) -> groups.keys.none { it.equals(name, true) } }.forEach { (name, ok) ->
+            r.sources.filter { (name, _) -> groups.keys.none { it.equals(name, true) } &&
+                (!local || ShopLinks.countryOf(name).let { c -> c == null || c == Config.COUNTRIES[prefs.country].second }) }.forEach { (name, ok) ->
                 tabs.addView(label(name + if (ok) " 0" else " \u2715", 11.5f, alpha(pal.muted, 0x90)).apply {
                     setPadding(dp(10), dp(4), dp(10), dp(4))
                     background = rounded(0, alpha(pal.muted, 0x50), 14f)
@@ -799,7 +824,7 @@ class MainActivity : BaseActivity() {
             }
             results.addView(hScroll(tabs), lp(MATCH, WRAP).apply { topMargin = dp(6) })
             val sf = sourceFilter
-            val shown = if (sf == null) r.offers else groups[sf].orEmpty().ifEmpty { r.offers }
+            val shown = if (sf == null) offers else groups[sf].orEmpty().ifEmpty { offers }
             // Bester Preis = guenstigstes genau passendes Angebot mit bekanntem Versand, nicht "Shop pruefen"
             val exactKnown = shown.firstOrNull { !it.doubtful && it.shipping != null && !it.similar }
             // 1.0.21: genau passendes Angebot ohne bekannten Versand gewinnt, wenn es auch mit geschaetztem Versand

@@ -349,6 +349,17 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   - asgoodasnew: Cookies ablehnen ("Alle ablehnen"), scroll + consent.
   - Scan-Standbild: Liste sortiert EAN zuerst, dann modellartige Zeilen (Buchstaben+Ziffern, kurz), lange Saetze unten.
   NUR gebaut, NICHT am Handy getestet.
+08.12.2026 Version 1.0.37 (Nutzer: "Ja bau", Anlass Suche MX Brio: BESTER war computeruniverse.at trotz "Nur Italien"):
+  (1) "Nur <Land>" wirkte in der Suchart Handy GAR NICHT (onlyLocal ging nur in den Prompt der KI-Websuche). Jetzt:
+      ShopLinks.Link.country (IT/DE/AT/CN), forSearch(onlyCountry) laedt nur Seiten dieses Landes (Italien: Trovaprezzi,
+      Amazon.it, eBay.it, Leroy Merlin.it, Gebraucht: second-hand.it, Subito.it, Back Market; AliExpress = CN faellt weg).
+      Anzeige: Angebote aus anderen Laendern ausgeblendet (ShopLinks.countryOf: Quelle zuerst, sonst Shopname mit .at/.de),
+      Zeile "n Angebote (x ausgeblendet)", unbekanntes Land bleibt drin.
+  (2) Chips sofort wirksam (vorher zweimal SUCHEN): Neu/Gebraucht -> searchAgain() (nur wenn Ergebnis da, Begriff im Feld,
+      kein Bild wartend); "Nur Italien" EIN filtert die vorhandene Liste sofort (kostet nichts), AUS sucht neu.
+  (3) Amazon.it fehlte bei "MX Brio logitech" (Protokoll nicht vorhanden): Protokoll-Zeile "Angebote je Seite: ..." mit
+      Markierung "Seite voll, N Zeichen, KEIN Angebot genommen" -> beim naechsten Mal sieht man die Ursache.
+  NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

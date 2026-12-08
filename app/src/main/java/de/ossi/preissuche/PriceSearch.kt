@@ -461,6 +461,12 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
                 }
             }
             .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
+        // 1.0.37: Angebote je Seite ins Protokoll; volle Seite ohne Angebot markieren (z.B. Amazon.it bei MX Brio fehlte:
+        // war die Seite leer oder hat Claude die Treffer nicht genommen?)
+        usage.note("Angebote je Seite: " + pages.joinToString(", ") { p ->
+            val n = offers.count { it.source.equals(p.name, true) }
+            p.name + " " + n + if (n == 0 && p.full) " (Seite voll, ${p.text.length} Zeichen, KEIN Angebot genommen)" else ""
+        })
         val secs = ((System.currentTimeMillis() - start) / 1000).toInt()
         return SearchResult(json.optString("produkt").ifBlank { terms.main }, offers, json.optString("hinweis"),
             usage, secs, imagePrice, terms.termIt, terms.termDe,
