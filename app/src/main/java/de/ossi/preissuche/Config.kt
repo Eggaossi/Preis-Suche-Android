@@ -103,7 +103,7 @@ object Config {
     /** So viel vom Anfang kurzer Seiten kommt ins Protokoll (um Robot-Pruefungen zu erkennen). */
     const val PAGE_SNIPPET_CHARS = 150
     /** Kurze Suchbegriffe aus getipptem Text (Haiku, sehr billig). */
-    const val TERMS_MAX_TOKENS = 300
+    const val TERMS_MAX_TOKENS = 1000
 
     const val ZOOM_MIN = 70
     const val ZOOM_MAX = 200

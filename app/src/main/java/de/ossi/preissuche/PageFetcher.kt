@@ -136,7 +136,7 @@ class PageFetcher(private val ctx: Context) {
  var a = []; var ls = document.querySelectorAll('a[href]');
  for (var i = 0; i < ls.length && a.length < ${Config.PAGE_MAX_LINKS}; i++) {
   var x = ls[i]; var s = (x.innerText || '').trim().replace(/\s+/g, ' ');
-  if (s.length > 12 && s.length < 220 && x.href.indexOf('http') == 0)
+  if (s.length > 12 && x.href.indexOf('http') == 0)
    a.push(s.substring(0, 110) + ' -> ' + x.href.split('#')[0].substring(0, 800));
  }
  return JSON.stringify({ t: t.substring(0, ${Config.PAGE_MAX_CHARS}), a: a.join('\n') });

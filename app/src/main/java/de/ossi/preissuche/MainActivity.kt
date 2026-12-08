@@ -107,27 +107,23 @@ class MainActivity : BaseActivity() {
         // Kopf
         val head = hRow()
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titles.addView(glow(label("PREIS-SUCHE", 24f, pal.fg, true).apply { letterSpacing = 0.12f }, 10f))
-        titles.addView(label("PREISVERGLEICH · LIEFERUNG " + Config.COUNTRIES[prefs.country].first.uppercase(loc),
-            10f, pal.muted).apply { letterSpacing = 0.15f })
-        head.addView(titles, lp(0, WRAP, 1f))
-        head.addView(iconButton("\u2699\uFE0E") { startActivity(Intent(this, SettingsActivity::class.java)) },
-            lp(dp(42), dp(42)))
-        box.addView(head)
-
-        balanceLine = label("", 12f, pal.muted).apply {
-            setPadding(0, dp(6), 0, 0)
+        // Kompakt (1.0.19): Titel + Guthaben in zwei Zeilen, keine Untertitel-/PRODUKT-Zeile
+        titles.addView(glow(label("PREIS-SUCHE", 19f, pal.fg, true).apply { letterSpacing = 0.12f }, 8f))
+        balanceLine = label("", 11f, pal.muted).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
-        box.addView(balanceLine)
+        titles.addView(balanceLine)
+        head.addView(titles, lp(0, WRAP, 1f))
+        head.addView(iconButton("\u2699\uFE0E") { startActivity(Intent(this, SettingsActivity::class.java)) },
+            lp(dp(38), dp(38)))
+        box.addView(head)
 
         // Suchfeld
-        box.addView(caption("PRODUKT"))
         val sRow = hRow()
         field = edit(prefs.lastQuery, "z.B. Bosch GSR 18V-55", InputType.TYPE_CLASS_TEXT).apply {
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             background = rounded(alpha(Color.BLACK, 0x70), alpha(pal.acc, 0x90), 10f)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(10), dp(9), dp(10), dp(9))
             setOnEditorActionListener { _, actionId, ev ->
                 if (actionId == EditorInfo.IME_ACTION_SEARCH ||
                     (ev != null && ev.keyCode == KeyEvent.KEYCODE_ENTER && ev.action == KeyEvent.ACTION_DOWN)) {
@@ -138,26 +134,27 @@ class MainActivity : BaseActivity() {
         sRow.addView(field, lp(0, WRAP, 1f))
         // Loeschen: Feld, Bild und Ergebnis leeren (neue Suche)
         sRow.addView(iconButton("\u2715\uFE0E") { clearAll() }.apply { textSize = 16f * zoom },
-            lp(dp(42), dp(42)).apply { leftMargin = dp(6) })
+            lp(dp(38), dp(38)).apply { leftMargin = dp(6) })
         searchBtn = glow(button("SUCHEN", true) { startSearch() }.apply { letterSpacing = 0.1f }, 6f)
         searchBtn.background = knob(pal.acc, true, 22f)
         sRow.addView(searchBtn, lp(WRAP, WRAP).apply { leftMargin = dp(8) })
-        box.addView(sRow)
+        box.addView(sRow, lp(MATCH, WRAP).apply { topMargin = dp(10) })
 
+        // Neu / Gebraucht / Nur Italien + Foto- und Bild-Knopf in EINER Reihe
         chipRow = hRow()
-        box.addView(chipRow, lp(MATCH, WRAP).apply { topMargin = dp(10) })
+        box.addView(hScroll(chipRow), lp(MATCH, WRAP).apply { topMargin = dp(7) })
         buildChips()
         imageRow = hRow()
-        box.addView(imageRow, lp(MATCH, WRAP).apply { topMargin = dp(8) })
+        box.addView(imageRow, lp(MATCH, WRAP).apply { topMargin = dp(6) })
         buildImageRow()
 
         // Status + Fortschritt
         val iRow = hRow()
-        infoLeft = label("", 11f, pal.muted).apply { letterSpacing = 0.05f }
+        infoLeft = label("", 11f, pal.muted).apply { maxLines = 2 }
         infoRight = label("", 11f, pal.muted).apply { gravity = Gravity.END; letterSpacing = 0.05f }
         iRow.addView(infoLeft, lp(0, WRAP, 1f))
         iRow.addView(infoRight, lp(WRAP, WRAP))
-        box.addView(iRow, lp(MATCH, WRAP).apply { topMargin = dp(14) })
+        box.addView(iRow, lp(MATCH, WRAP).apply { topMargin = dp(8) })
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
             indeterminateTintList = ColorStateList.valueOf(pal.acc)
@@ -194,10 +191,10 @@ class MainActivity : BaseActivity() {
         }
 
     private fun chip(text: String, on: Boolean, onClick: () -> Unit): TextView =
-        label(text, 12f, if (on) pal.fg else pal.muted, on).apply {
-            letterSpacing = 0.05f
+        label(text, 11.5f, if (on) pal.fg else pal.muted, on).apply {
+            letterSpacing = 0.03f
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setPadding(dp(10), dp(4), dp(10), dp(4))
             background = ripple(rounded(alpha(pal.acc, if (on) 0x40 else 0x10), alpha(pal.acc, if (on) 0xD0 else 0x60), 14f))
             isClickable = true
             setOnClickListener { onClick() }
@@ -216,11 +213,14 @@ class MainActivity : BaseActivity() {
             prefs.wantUsed = !prefs.wantUsed
             if (!prefs.wantNew && !prefs.wantUsed) prefs.wantNew = true
             buildChips()
-        }, lp(WRAP, WRAP).apply { leftMargin = dp(8) })
-        chipRow.addView(chip("Nur " + Config.COUNTRIES[prefs.country].first + "-Shops", prefs.onlyLocalShops) {
+        }, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
+        chipRow.addView(chip("Nur " + Config.COUNTRIES[prefs.country].first, prefs.onlyLocalShops) {
             prefs.onlyLocalShops = !prefs.onlyLocalShops
             buildChips()
-        }, lp(WRAP, WRAP).apply { leftMargin = dp(8) })
+        }, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
+        // Foto / Bild als kleine Knoepfe (1.0.19, vorher eigene Reihe)
+        chipRow.addView(chip("Foto", false) { takePhoto() }, lp(WRAP, WRAP).apply { leftMargin = dp(12) })
+        chipRow.addView(chip("Bild", false) { pickImage() }, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
     }
 
     private fun updateBalance() {
@@ -266,11 +266,8 @@ class MainActivity : BaseActivity() {
         if (!::imageRow.isInitialized) return
         imageRow.removeAllViews()
         val thumb = pendingThumb
-        if (pendingImage == null || thumb == null) {
-            imageRow.addView(chip("Foto machen", false) { takePhoto() })
-            imageRow.addView(chip("Bild / Screenshot", false) { pickImage() }, lp(WRAP, WRAP).apply { leftMargin = dp(8) })
-            return
-        }
+        // Ohne Bild bleibt die Reihe leer (Foto/Bild-Knoepfe sitzen jetzt in der Chip-Reihe)
+        if (pendingImage == null || thumb == null) return
         imageRow.addView(ImageView(this).apply {
             setImageBitmap(thumb)
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -503,7 +500,7 @@ class MainActivity : BaseActivity() {
             pool.execute {
                 val (t, u) = PriceSearch.shortTerms(terms.main, key)
                 if (u.cost > 0) app.addCost(LogEntry(System.currentTimeMillis(), "[Begriffe] ${t.termDe} / ${t.termIt} · ${ShopLinks.kindName(terms.kind.ifBlank { t.kind })}",
-                    Config.MODELS[0].id, u.inTokens, u.outTokens, 0, u.cost, true))
+                    Config.MODELS[0].id, u.inTokens, u.outTokens, 0, u.cost, true, u.debug.toString().trim()))
                 handler.post {
                     searching = false
                     if (isDestroyed) return@post
@@ -575,9 +572,13 @@ class MainActivity : BaseActivity() {
      * Laeuft nach der Anzeige im Hintergrund (Handy-WebView, kostet keine Tokens), dann wird die Liste aufgefrischt.
      */
     private fun loadRatings(app: Prefs, r: SearchResult) {
-        val cands = r.offers.filter { it.source.startsWith("ebay", true) && it.url.contains("/itm/") }
-            .sortedBy { it.total }.take(Config.RATING_PAGES)
-        if (cands.isEmpty()) return
+        val ebay = r.offers.filter { it.source.startsWith("ebay", true) }
+        val cands = ebay.filter { it.url.contains("/itm/") }.sortedBy { it.total }.take(Config.RATING_PAGES)
+        if (cands.isEmpty()) {
+            if (ebay.isNotEmpty()) app.addCost(LogEntry(System.currentTimeMillis(), "[Bewertungen] keine eBay-Angebotslinks",
+                "Handy", 0, 0, 0, 0.0, false, ebay.joinToString("\n") { "| " + euro(it.total) + ": " + it.url.take(90) }))
+            return
+        }
         val f = PageFetcher(this)
         f.fetchAll(cands.mapIndexed { i, o -> ShopLinks.Link("eBay-Angebot ${i + 1}", o.url) }, PageFetcher.SELLER_JS) { pages ->
             if (isDestroyed) return@fetchAll
@@ -656,65 +657,47 @@ class MainActivity : BaseActivity() {
                 "auf Teilen > Preis-Suche.", 13f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(14) })
             return
         }
-        val shops = r.offers.map { it.shop.lowercase(loc) }.distinct().size
-        infoLeft.text = "${r.offers.size} ANGEBOTE · $shops SHOPS"
+        // Kompakt (1.0.19): eine graue Zeile statt "GESUCHT"-Kasten
+        infoLeft.text = (if (r.product.isNotBlank()) r.product + " · " else "") + "${r.offers.size} Angebote"
         infoRight.text = "${r.seconds} s · ${dollar3(r.usage.cost)}"
-
-        // Produkt als kleine Karte
-        if (r.product.isNotBlank()) {
-            val pc = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                background = rounded(alpha(pal.card, 0xB0), alpha(pal.acc, 0x40), 10f)
-            }
-            pc.addView(label("GESUCHT", 9.5f, pal.muted).apply { letterSpacing = 0.2f })
-            pc.addView(label(r.product, 13f, pal.fg, true).apply { maxLines = 3 })
-            r.imagePrice?.let {
-                pc.addView(label("Preis auf deinem Bild: ${euro(it)} (nur zum Vergleich)", 11f, pal.muted))
-            }
-            results.addView(pc, lp(MATCH, WRAP).apply { topMargin = dp(12) })
-        }
-
-        // Welche Seiten geladen wurden
-        if (r.sources.isNotEmpty()) {
-            val sRow = hRow()
-            r.sources.forEach { (name, ok) ->
-                sRow.addView(label((if (ok) "\u2713 " else "\u2715 ") + name, 10.5f, if (ok) pal.acc else alpha(pal.muted, 0x90))
-                    .apply {
-                        setPadding(dp(8), dp(3), dp(8), dp(3))
-                        background = rounded(alpha(if (ok) pal.acc else pal.muted, 0x18),
-                            alpha(if (ok) pal.acc else pal.muted, 0x60), 10f)
-                    }, lp(WRAP, WRAP).apply { rightMargin = dp(6) })
-            }
-            results.addView(hScroll(sRow), lp(MATCH, WRAP).apply { topMargin = dp(8) })
+        r.imagePrice?.let {
+            results.addView(label("Preis auf deinem Bild: ${euro(it)} (nur zum Vergleich)", 11f, pal.muted),
+                lp(MATCH, WRAP).apply { topMargin = dp(2) })
         }
 
         if (r.offers.isEmpty()) {
             results.addView(label("Keine passenden Angebote gefunden. Versuch es genauer (Marke + Modell) " +
                 "oder schau selbst nach.", 14f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(10) })
         } else {
-            // Reiter: Alle | je Quelle (mit Anzahl)
+            // Reiter: Alle | je Quelle (mit Anzahl). Quellen ohne Angebot grau mit 0, nicht geladene grau mit X
+            // (1.0.19: Quellen-Reihe und Reiter-Reihe zusammengelegt)
             val groups = r.offers.groupBy { it.source.ifBlank { it.shop } }
             if (sourceFilter?.let { !groups.containsKey(it) } == true) sourceFilter = null
-            if (groups.size > 1) {
-                val tabs = hRow()
-                tabs.addView(chip("Alle ${r.offers.size}", sourceFilter == null) { sourceFilter = null; showResult() })
-                groups.entries.sortedBy { it.value.minOf { o -> o.total } }.forEach { (src, list) ->
-                    tabs.addView(chip("$src ${list.size}", sourceFilter == src) { sourceFilter = src; showResult() },
-                        lp(WRAP, WRAP).apply { leftMargin = dp(6) })
-                }
-                results.addView(hScroll(tabs), lp(MATCH, WRAP).apply { topMargin = dp(10) })
+            val tabs = hRow()
+            tabs.addView(chip("Alle ${r.offers.size}", sourceFilter == null) { sourceFilter = null; showResult() })
+            groups.entries.sortedBy { it.value.minOf { o -> o.total } }.forEach { (src, list) ->
+                tabs.addView(chip("$src ${list.size}", sourceFilter == src) { sourceFilter = src; showResult() },
+                    lp(WRAP, WRAP).apply { leftMargin = dp(6) })
             }
+            r.sources.filter { (name, _) -> groups.keys.none { it.equals(name, true) } }.forEach { (name, ok) ->
+                tabs.addView(label(name + if (ok) " 0" else " \u2715", 11.5f, alpha(pal.muted, 0x90)).apply {
+                    setPadding(dp(10), dp(4), dp(10), dp(4))
+                    background = rounded(0, alpha(pal.muted, 0x50), 14f)
+                }, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
+            }
+            results.addView(hScroll(tabs), lp(MATCH, WRAP).apply { topMargin = dp(6) })
             val sf = sourceFilter
             val shown = if (sf == null) r.offers else groups[sf].orEmpty().ifEmpty { r.offers }
             // Bester Preis = guenstigstes genau passendes Angebot mit bekanntem Versand, nicht "Shop pruefen"
             val bestOffer = shown.firstOrNull { !it.doubtful && it.shipping != null && !it.similar }
                 ?: shown.firstOrNull { !it.doubtful && it.shipping != null }
                 ?: shown.firstOrNull { !it.doubtful } ?: shown.first()
-            results.addView(bestCard(bestOffer), lp(MATCH, WRAP).apply { topMargin = dp(12) })
+            results.addView(bestCard(bestOffer), lp(MATCH, WRAP).apply { topMargin = dp(8) })
             val rest = shown.filter { it !== bestOffer }
             if (rest.isNotEmpty()) {
-                results.addView(caption(if (sf == null) "WEITERE ANGEBOTE" else "WEITERE BEI ${sf.uppercase(loc)}"))
+                results.addView(caption(if (sf == null) "WEITERE ANGEBOTE" else "WEITERE BEI ${sf.uppercase(loc)}").apply {
+                    setPadding(0, dp(10), 0, dp(2))
+                })
                 val best = bestOffer.total
                 var lineDone = false
                 rest.forEachIndexed { i, o ->
@@ -723,7 +706,7 @@ class MainActivity : BaseActivity() {
                         lineDone = true
                         results.addView(unknownShippingLine(), lp(MATCH, WRAP).apply { topMargin = dp(10) })
                     }
-                    results.addView(offerRow(o, o.total - best), lp(MATCH, WRAP).apply { topMargin = dp(4) })
+                    results.addView(offerRow(o, o.total - best), lp(MATCH, WRAP))
                 }
             }
         }
@@ -778,7 +761,7 @@ class MainActivity : BaseActivity() {
     private fun bestCard(o: Offer): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(12), dp(9), dp(12), dp(10))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 intArrayOf(alpha(pal.acc, 0x48), alpha(pal.card, 0xE0))).apply {
                 cornerRadius = dp(14).toFloat()
@@ -790,26 +773,27 @@ class MainActivity : BaseActivity() {
             10f, if (o.shipping == null) pal.warn else pal.acc).apply { letterSpacing = 0.2f })
         val row = hRow()
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        left.addView(label(shopName(o), 17f, pal.fg, true))
+        left.addView(label(shopName(o), 15f, pal.fg, true).apply { maxLines = 2 })
         if (o.doubtful) left.addView(checkTag(), lp(WRAP, WRAP).apply { topMargin = dp(3) })
         if (o.similar) left.addView(similarTag(), lp(WRAP, WRAP).apply { topMargin = dp(3) })
         left.addView(label(meta(o), 11.5f, pal.muted), lp(MATCH, WRAP).apply { topMargin = dp(3) })
         if (o.note.isNotBlank()) left.addView(label(o.note, 11f, pal.warn), lp(MATCH, WRAP).apply { topMargin = dp(2) })
         row.addView(left, lp(0, WRAP, 1f))
-        row.addView(glow(priceText(o.total, 26f, pal.acc), 12f, 0xD0), lp(WRAP, WRAP).apply { leftMargin = dp(8) })
-        card.addView(row, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+        row.addView(glow(priceText(o.total, 22f, pal.acc), 10f, 0xD0), lp(WRAP, WRAP).apply { leftMargin = dp(8) })
+        card.addView(row, lp(MATCH, WRAP).apply { topMargin = dp(3) })
         card.addView(button("IM SHOP ÖFFNEN", true) { open(o) }.apply {
             letterSpacing = 0.12f
             background = knob(pal.acc, true, 20f)
-        }, lp(MATCH, WRAP).apply { topMargin = dp(12) })
+        }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
         card.setOnLongClickListener { copy(o.url, "Link"); true }
         return card
     }
 
     private fun offerRow(o: Offer, diff: Double): View {
         val row = hRow().apply {
-            setPadding(dp(10), dp(6), dp(8), dp(6))
-            background = ripple(rounded(alpha(pal.card, 0xD8), alpha(pal.acc, 0x50), 10f))
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+            // Kompakt (1.0.19): kein Kasten, nur ein Trennstrich unten
+            background = ripple(rounded(Color.TRANSPARENT, Color.TRANSPARENT, 6f))
             isClickable = true
             setOnClickListener { open(o) }
             setOnLongClickListener { copy(o.url, "Link"); true }
@@ -832,9 +816,10 @@ class MainActivity : BaseActivity() {
         if (diff > 0.004) right.addView(label("+" + euro(diff), 10f, pal.warn).apply { gravity = Gravity.END })
         else if (diff < -0.004) right.addView(label("-" + euro(-diff), 10f, pal.muted).apply { gravity = Gravity.END })
         row.addView(right, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
-        row.addView(iconButton("\u2197\uFE0E") { open(o) }.apply { textSize = 13f * zoom },
-            lp(dp(28), dp(28)).apply { leftMargin = dp(8) })
-        return row
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        wrap.addView(row, lp(MATCH, WRAP))
+        wrap.addView(View(this).apply { setBackgroundColor(alpha(pal.acc, 0x30)) }, lp(MATCH, maxOf(1, dp(1))))
+        return wrap
     }
 
     /** Trennzeile: ab hier ist der Versand nach Italien nicht bekannt. */

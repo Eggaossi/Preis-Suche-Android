@@ -193,6 +193,22 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   (2) eBay/Amazon-Angebot mit Shop "Haendler eBay"/"eBay..."/leer -> Shop = Quelle (Anzeige nur "eBay.it").
   (3) Quellen-Haken auch fuer kurze Seiten, wenn ein Angebot daraus kommt.
   NUR gebaut, NICHT am Handy getestet.
+08.12.2026: 1.0.18 am Handy GETESTET (getippt MINIX Z300-0dB): 11 Angebote, 0,007 $, Haken ok. FEHLER: Shopnamen
+  "otazzirosnopS"/"egieznA" = eBay-Werbekennzeichen "Sponsorizzato"/"Anzeige" RUECKWAERTS; kein "[Bewertungen]"-Eintrag
+  (= keine /itm/-Links; Vermutung: eBay-Link umfasst die ganze Karte, Linktext > 220 Zeichen -> verworfen);
+  Begriffe-Aufruf 300/300 Tokens -> JSON abgeschnitten, Fallback (Begriff = Eingabe, Art sonst).
+  Nutzer: "kompakter alles noch wenns geht" -> Mockup gezeigt und abgenommen ("Ja bau").
+08.12.2026 Version 1.0.19:
+  (1) PriceSearch.isAdWord: Anzeige/Sponsorizzato/Sponsored/Gesponsert (auch rueckwaerts) nie Shopname (-> Quelle);
+      Prompt-Hinweis dazu.
+  (2) PageFetcher-JS: Linktext ohne 220-Zeichen-Grenze (bleibt auf 110 gekuerzt). loadRatings schreibt immer ins
+      Protokoll, auch "[Bewertungen] keine eBay-Angebotslinks" mit den Adressen.
+  (3) Begriffe: TERMS_MAX_TOKENS 1000, Protokoll zeigt stop_reason + Anfang der Antwort, "Kein JSON" wenn Fallback.
+  (4) KOMPAKT (Mockup 08.12.): Kopf = Titel + Guthaben-Zeile (ohne Untertitel/PRODUKT), Suchfeld kleiner, Chips
+      Neu/Gebraucht/Nur Italien + Foto + Bild in EINER Reihe (Bildreihe nur noch fuer Vorschau), statt "GESUCHT"-Kasten
+      eine graue Zeile (Produkt · n Angebote | s · $), Quellen- und Reiter-Reihe zusammen (ohne Angebot grau "0",
+      nicht geladen grau "X"), Bester-Karte kleiner, weitere Angebote als Zeilen mit Trennstrich ohne Pfeil-Knopf.
+  NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

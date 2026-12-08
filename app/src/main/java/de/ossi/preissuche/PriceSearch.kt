@@ -171,6 +171,14 @@ object PriceSearch {
      * Aus getipptem Text kurze Shop-Suchbegriffe machen (deutsch + italienisch, 1-4 Woerter, ohne Klammern).
      * Haiku, kostet ca. 0,01 Cent. Bei Fehler: Text ohne Klammern, gekuerzt.
      */
+    /** eBay-Werbe-Kennzeichen (auch rueckwaerts geschrieben, so versteckt eBay sie) - kein Haendlername. */
+    private val AD_WORDS = listOf("anzeige", "sponsorizzato", "sponsored", "gesponsert", "sponsorisé")
+    fun isAdWord(s: String): Boolean {
+        val a = s.lowercase().replace(Regex("[^a-zà-ÿ]"), "")
+        val r = a.reversed()
+        return AD_WORDS.any { a.contains(it) || r.contains(it) }
+    }
+
     fun shortTerms(q: String, key: String): Pair<SearchTerms, Usage> {
         val usage = Usage()
         val fallback = q.replace(Regex("\\(.*?\\)"), " ").replace(Regex("\\s+"), " ").trim()
@@ -194,7 +202,10 @@ Antworte NUR mit dem JSON, ohne Erklärung: {"de":"Suchbegriff deutsch","it":"Su
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
             val resp = post(body, key, usage)
             addUsage(resp, m, usage)
-            val j = extractJson(textOf(resp)) ?: JSONObject()
+            val txt = textOf(resp)
+            usage.note(resp.optString("stop_reason") + ": \"" + txt.replace(Regex("\\s+"), " ").take(Config.ANSWER_START_CHARS) + "\"")
+            val j = extractJson(txt) ?: JSONObject()
+            if (j.length() == 0) usage.note("Kein JSON - nehme den Text als Begriff")
             val de = j.optString("de").trim().ifBlank { fallback }
             val it = j.optString("it").trim().ifBlank { de }
             Pair(SearchTerms(q, it, de, kind = j.optString("art").trim().lowercase()), usage)
@@ -316,6 +327,8 @@ REGELN:
 - "link": NUR die Nummer des passenden Links zum Angebot (z.B. 17), KEINE Adresse schreiben. Passt keiner: 0.
 - Halte alles knapp: "hinweis" je Angebot hoechstens 8 Woerter, oft leer. Keine Erklaerungen ausserhalb des JSON.
 - "quelle": Name der Seite (z.B. Trovaprezzi, eBay.it); "shop": Händler, wenn genannt, sonst die Seite.
+  ACHTUNG eBay: Wörter wie "Anzeige", "Sponsorizzato", "Gesponsert" (auch rückwärts geschrieben, z.B. "egieznA",
+  "otazzirosnopS") sind Werbe-Kennzeichen, KEIN Händlername.
 - Erfinde NIE Preise oder Shops - nur was im Text steht. Lieber weniger Angebote als falsche.
 - "vertrauen": "ok" bei bekannten Shops, bei eBay und Amazon IMMER "ok" (Käuferschutz; fehlende Bewertung in der
   Trefferliste ist KEIN Grund); "pruefen" nur bei unbekannten Shops außerhalb der Marktplätze. Schreib bei eBay/Amazon
@@ -392,7 +405,7 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
                 o.put("vertrauen", "ok")
                 // Haendlername steht nicht in der Trefferliste: kein "Haendler eBay", nur die Quelle
                 if (shp.contains("ebay", true) || shp.contains("ändler", true) || shp.contains("andler", true)
-                    || shp.contains("verkäufer", true) || shp.isBlank()) o.put("shop", src)
+                    || shp.contains("verkäufer", true) || shp.isBlank() || isAdWord(shp)) o.put("shop", src)
                 val h = o.optString("hinweis")
                 if (h.contains("Bewertung", true) || h.contains("unbekannt", true)) o.put("hinweis", "")
             }
