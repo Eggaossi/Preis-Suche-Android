@@ -254,6 +254,11 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   (2) Begriffe-Prompt: unbekanntes Produkt -> Text unveraendert, art sonst, nie nachfragen, nur JSON.
   Leroy Merlin weiter offen (laedt Trefferliste vermutlich erst beim Scrollen/anders).
   NUR gebaut, NICHT am Handy getestet.
+08.12.2026: 1.0.23 am Handy GETESTET (Alpha2 25-40 180, Neu): Begriffe JSON in 42 Tokens, Auslesen end_turn mit nur 959
+  Tokens aus (vorher 10.782) -> 11 s und 0,004 $ statt 48 s / 0,009 $. 7 Angebote, BESTER eBay.it 241,80 (ALPHA2 GO, Versand
+  aus DE), eBay.de privat 295,95 mit Bewertung (winter-100, 1345, 100 %). Offen: "GO"-Variante mal aehnlich, mal nicht;
+  Leroy Merlin weiter nur 2.911 Zeichen; Geizhals nur Produktliste (8 Produkte, keine Haendlerpreise); eBay.it-Bewertung
+  einer Angebotsseite nur 527 Zeichen.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).
