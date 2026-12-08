@@ -266,9 +266,7 @@ class PageFetcher(private val ctx: Context) {
  // und die Treffer abgeschnitten, Amazon.it lieferte bei "MX Brio" nie ein Angebot)
  var R = document.querySelectorAll('[data-component-type="s-search-result"]'); var k = 0;
  if (R.length > 0) { var parts = []; for (var j = 0; j < R.length; j++) { var q = (R[j].innerText || '').trim();
-   if (q) parts.push(q); } if (parts.length) { t = parts.join('
----
-'); k = parts.length; } }
+   if (q) parts.push(q); } if (parts.length) { t = parts.join('\n---\n'); k = parts.length; } }
  // Angebotslinks (eBay /itm/, Amazon /dp/, AliExpress /item/, Kleinanzeigen /s-anzeige/, second-hand.it /ad/,
  // Subito ...-123.htm) ZUERST, dann der Rest - sonst fuellen Menue-Links die 60 Plaetze (1.0.19: keine /itm/-Links)
  var P = /\/itm\/|\/dp\/|\/gp\/product\/|\/item\/|\/s-anzeige\/|\/ad\/\d|-\d{6,}\.htm|\/p\/|\/prodotti\/|\/product/i;

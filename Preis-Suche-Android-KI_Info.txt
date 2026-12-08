@@ -372,6 +372,10 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   (3) Angebote, die nicht passen, weglassen (Prompt); hinweis mit "passt nicht/nicht passend/non corrisponde" -> App wirft
       das Angebot raus.
   NUR gebaut, NICHT am Handy getestet (Amazon-Kaesten in der mobilen Ansicht nicht live geprueft).
+08.12.2026: 1.0.38 am Handy KAPUTT: jede Suche "Keine Shop-Seite liess sich laden" (0 $). Ursache: im Seiten-JS stand ein
+  echter Zeilenumbruch in join('\n---\n') (beim Einbauen falsch geschrieben) -> JS-Syntaxfehler, jede Seite "nicht lesbar".
+08.12.2026 Version 1.0.39 (Fehlerbehebung, sofort): join('\n---\n') richtig; JS/SELLER_JS vor dem Push mit node --check geprueft.
+  REGEL: JS-Bloecke in PageFetcher.kt vor jedem Push mit node --check pruefen. NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).
