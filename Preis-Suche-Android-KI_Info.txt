@@ -328,6 +328,15 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   - Trovaprezzi: Cookie-Abfrage wird ABGELEHNT (Knopf rifiuta/continua senza/reject..., nie annehmen), Protokoll
     "Cookies: abgelehnt (...)" oder "kein Ablehnen-Knopf, gesehen: ...".
   - Suchbegriff: Anfuehrungszeichen am Anfang/Ende werden entfernt („ " « » ' usw.).
+  GETESTET am Handy: Standbild + Felder + Code-Erklaerung gehen. ABER Standbild unscharf (Bildschirmabzug der
+  Vorschau): "Z300-0dB" als "Z30004B" gelesen, Strichcodes nicht erkannt. Laenderkuerzel (AT, EE ...) als Felder.
+08.12.2026 Version 1.0.34 (Nutzer: "Bau"):
+  - Startseite: Zeile 1 Filter-Chips (Neu / Gebraucht / Nur Italien), Zeile 2 drei gleich breite Knoepfe
+    SCAN (hervorgehoben) / FOTO / BILD (vorher alles in einer Reihe, "Scan" abgeschnitten).
+  - Standbild = echtes Kamerafoto (ImageCapture 4:3, ca. 2560x1920, gedreht, max 2560 px), darauf OCR + Codes,
+    Felder per toView auf die Anzeige (FIT_CENTER). Kann das Geraet Vorschau+Analyse+Foto nicht gleichzeitig,
+    oder Foto-Fehler: wie 1.0.33 aus der Vorschau.
+  - Standbild: Zoom-Schieber ausgeblendet; Felder mit 1-2 Zeichen weg (auch live).
   NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?

@@ -140,10 +140,16 @@ class MainActivity : BaseActivity() {
         sRow.addView(searchBtn, lp(WRAP, WRAP).apply { leftMargin = dp(8) })
         box.addView(sRow, lp(MATCH, WRAP).apply { topMargin = dp(10) })
 
-        // Neu / Gebraucht / Nur Italien + Foto- und Bild-Knopf in EINER Reihe
+        // 1.0.34: Zeile 1 Filter (Neu / Gebraucht / Nur Italien), Zeile 2 Eingabe SCAN / FOTO / BILD gleich breit
+        // (vorher alles in einer Reihe, "Scan" rechts abgeschnitten)
         chipRow = hRow()
         box.addView(hScroll(chipRow), lp(MATCH, WRAP).apply { topMargin = dp(7) })
         buildChips()
+        val inRow = hRow()
+        inRow.addView(button("SCAN", true) { openScan() }.apply { textSize = 13f }, lp(0, WRAP, 1f))
+        inRow.addView(button("FOTO") { takePhoto() }.apply { textSize = 13f }, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+        inRow.addView(button("BILD") { pickImage() }.apply { textSize = 13f }, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+        box.addView(inRow, lp(MATCH, WRAP).apply { topMargin = dp(9) })
         imageRow = hRow()
         box.addView(imageRow, lp(MATCH, WRAP).apply { topMargin = dp(6) })
         buildImageRow()
@@ -218,10 +224,7 @@ class MainActivity : BaseActivity() {
             prefs.onlyLocalShops = !prefs.onlyLocalShops
             buildChips()
         }, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
-        // Foto / Bild als kleine Knoepfe (1.0.19, vorher eigene Reihe)
-        chipRow.addView(chip("Foto", false) { takePhoto() }, lp(WRAP, WRAP).apply { leftMargin = dp(12) })
-        chipRow.addView(chip("Bild", false) { pickImage() }, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
-        chipRow.addView(chip("Scan", false) { openScan() }, lp(WRAP, WRAP).apply { leftMargin = dp(6) })
+        // Foto / Bild / Scan: seit 1.0.34 eigene Zeile darunter (onCreate)
     }
 
     // ---------- Scan (1.0.27): Text + Strichcode am Handy lesen, dann auswaehlen, was gesucht wird ----------

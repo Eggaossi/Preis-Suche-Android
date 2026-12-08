@@ -4,7 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
@@ -33,6 +35,8 @@ import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
@@ -72,6 +76,8 @@ class ScanActivity : ComponentActivity() {
     private lateinit var zoomLabel: TextView
     private lateinit var lightBtn: TextView
     private var camera: Camera? = null
+    private var capture: ImageCapture? = null   // 1.0.34: echtes Foto fuer das Standbild
+    private lateinit var zoomCol: LinearLayout
     private var torch = false
     private val exec = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -119,7 +125,8 @@ class ScanActivity : ComponentActivity() {
 
         preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
         root.addView(preview, FrameLayout.LayoutParams(MATCH, MATCH))
-        still = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY; visibility = View.GONE }
+        // FIT_CENTER wie die Vorschau: Foto (4:3) liegt genau wie das Live-Bild
+        still = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
         root.addView(still, FrameLayout.LayoutParams(MATCH, MATCH))
         overlay = ScanOverlay(this, pal.acc, pal.warn)
         root.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -149,7 +156,7 @@ class ScanActivity : ComponentActivity() {
         })
 
         // Zoom rechts: + / Schieber / -  und daneben der Faktor
-        val zoomCol = LinearLayout(this).apply {
+        zoomCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(4f), 0, dp(4f))
@@ -294,8 +301,25 @@ class ScanActivity : ComponentActivity() {
                         .build())
                     .build()
                 analyse.setAnalyzer(exec) { p -> analyse(p) }
+                // 1.0.34: Foto fuer STANDBILD (4:3 wie Vorschau, ca. 2560x1920 reicht fuer Text/Codes)
+                val cap = ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .setResolutionSelector(ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                        .setResolutionStrategy(ResolutionStrategy(Size(PHOTO_W, PHOTO_H),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                        .build())
+                    .build()
                 provider.unbindAll()
-                camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, pv, analyse)
+                camera = try {
+                    provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, pv, analyse, cap)
+                        .also { capture = cap }
+                } catch (_: Exception) {
+                    // Geraet kann nicht alle drei gleichzeitig -> ohne Foto (Standbild dann aus der Vorschau)
+                    capture = null
+                    provider.unbindAll()
+                    provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, pv, analyse)
+                }
                 camera?.cameraInfo?.zoomState?.observe(this) { zs ->
                     zoomBar.value = zs.linearZoom
                     zoomLabel.text = String.format(Locale.GERMAN, "%.1fx", zs.zoomRatio)
@@ -364,7 +388,7 @@ class ScanActivity : ComponentActivity() {
                 val box = l.boundingBox ?: return@forEach
                 val v = toView(box, bw, bh)
                 val t = l.text.trim()
-                if (t.isNotEmpty() && fr.contains(v.centerX(), v.centerY())) lineBoxes.add(v to t)
+                if (t.count { !it.isWhitespace() } > 2 && fr.contains(v.centerX(), v.centerY())) lineBoxes.add(v to t)
             }
         }
         lineBoxes.sortWith(compareBy({ it.first.top }, { it.first.left }))
@@ -424,22 +448,65 @@ class ScanActivity : ComponentActivity() {
     // ---------- 1.0.33 Standbild ----------
 
     private fun freeze() {
-        val bmp = try { preview.bitmap } catch (_: Exception) { null }
-        if (bmp == null) { Toast.makeText(this, "Kamera noch nicht bereit", Toast.LENGTH_SHORT).show(); return }
+        if (frozen) return
         frozen = true
         if (torch) toggleLight()
-        still.setImageBitmap(bmp)
-        still.visibility = View.VISIBLE
         items.clear()
         overlay.showItems(emptyList(), true)
-        title.text = "STANDBILD - LESE ..."
+        title.text = "STANDBILD - FOTO ..."
         hintLbl.text = "Felder auf dem Bild oder in der Liste antippen (hell = gewaehlt)"
         mainBtn.text = "ÜBERNEHMEN"
         againBtn.visibility = View.VISIBLE
+        zoomCol.visibility = View.GONE
+        zoomLabel.visibility = View.GONE
         liveList.removeAllViews()
         shownKey = ""
+        val cap = capture
+        if (cap == null) { fromPreview(); return }
+        // 1.0.34: echtes Kamerafoto (scharf, volle Aufloesung) statt Bildschirmabzug der Vorschau
         try {
-            // Bild hat genau die Groesse der Ansicht -> Felder liegen ohne Umrechnung richtig
+            cap.takePicture(exec, object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(img: ImageProxy) {
+                    val bmp = try {
+                        val raw = img.toBitmap()
+                        val rot = img.imageInfo.rotationDegrees
+                        var b = if (rot != 0) Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height,
+                            Matrix().apply { postRotate(rot.toFloat()) }, true) else raw
+                        val long = maxOf(b.width, b.height)
+                        if (long > PHOTO_MAX) {
+                            val f = PHOTO_MAX.toFloat() / long
+                            b = Bitmap.createScaledBitmap(b, (b.width * f).toInt(), (b.height * f).toInt(), true)
+                        }
+                        b
+                    } catch (_: Exception) { null } finally { img.close() }
+                    main.post { if (frozen) { if (bmp != null) readStill(bmp) else fromPreview() } }
+                }
+
+                override fun onError(e: ImageCaptureException) {
+                    main.post { if (frozen) fromPreview() }
+                }
+            })
+        } catch (_: Exception) { fromPreview() }
+    }
+
+    /** Notfall: Standbild aus der Vorschau (unschaerfer, wie 1.0.33). */
+    private fun fromPreview() {
+        val bmp = try { preview.bitmap } catch (_: Exception) { null }
+        if (bmp == null) {
+            Toast.makeText(this, "Kamera noch nicht bereit", Toast.LENGTH_SHORT).show()
+            unfreeze(); return
+        }
+        readStill(bmp)
+    }
+
+    /** Bild anzeigen und lesen; Felder von Bild- in Ansichts-Koordinaten (FIT_CENTER) umrechnen. */
+    private fun readStill(bmp: Bitmap) {
+        still.setImageBitmap(bmp)
+        still.visibility = View.VISIBLE
+        title.text = "STANDBILD - LESE ..."
+        val bw = bmp.width
+        val bh = bmp.height
+        try {
             val input = InputImage.fromBitmap(bmp, 0)
             val t1 = textRec.process(input)
             val t2 = barRec.process(input)
@@ -449,13 +516,14 @@ class ScanActivity : ComponentActivity() {
                 if (t2.isSuccessful) t2.result.orEmpty().forEach { c ->
                     val b = c.boundingBox ?: return@forEach
                     val raw = c.rawValue?.trim().orEmpty()
-                    if (raw.isNotEmpty()) all.add(Item(RectF(b), true, codeTag(c) + "|" + raw))
+                    if (raw.isNotEmpty()) all.add(Item(toView(b, bw, bh), true, codeTag(c) + "|" + raw))
                 }
                 if (t1.isSuccessful) t1.result?.textBlocks?.forEach { bl ->
                     bl.lines.forEach { l ->
                         val b = l.boundingBox ?: return@forEach
                         val t = l.text.trim()
-                        if (t.isNotEmpty()) all.add(Item(RectF(b), false, t))
+                        // 1.0.34: Felder mit 1-2 Zeichen weg (Laenderkuerzel AT, EE, NO ...)
+                        if (t.count { !it.isWhitespace() } > 2) all.add(Item(toView(b, bw, bh), false, t))
                     }
                 }
                 val fr = overlay.frame
@@ -483,6 +551,8 @@ class ScanActivity : ComponentActivity() {
         hintLbl.text = "Zwei Finger oder Schieber = Zoom, Antippen = scharf"
         mainBtn.text = "STANDBILD"
         againBtn.visibility = View.GONE
+        zoomCol.visibility = View.VISIBLE
+        zoomLabel.visibility = View.VISIBLE
         shownKey = ""
         curLines = emptyList(); curCodes = emptyList()
         showLive(emptyList(), emptyList())
@@ -602,6 +672,9 @@ class ScanActivity : ComponentActivity() {
         private const val ANALYSE_W = 1280
         private const val ANALYSE_H = 960
         private const val SCAN_INTERVAL_MS = 350L
+        private const val PHOTO_W = 2560
+        private const val PHOTO_H = 1920
+        private const val PHOTO_MAX = 2560
         private const val HOLD_MS = 3000L   // 1.0.33: vorher 1,5 s (Liste sprang zu schnell)
     }
 }
