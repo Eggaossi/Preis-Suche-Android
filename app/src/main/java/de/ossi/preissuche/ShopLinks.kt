@@ -14,7 +14,8 @@ object ShopLinks {
     private fun enc(s: String) = URLEncoder.encode(s.trim(), "UTF-8")
 
     /** AliExpress will Woerter mit Bindestrich in der Adresse. */
-    private fun dash(s: String) = s.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+    // 1.0.31: "/" (z.B. "25/1-6") machte die Adresse kaputt ("Seite nicht gefunden") -> wie Leerzeichen
+    private fun dash(s: String) = s.replace('/', ' ').trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
         .joinToString("-") { URLEncoder.encode(it, "UTF-8") }
 
     /** Anzeige-Name der Produktart (Protokoll). */
@@ -50,7 +51,8 @@ object ShopLinks {
         }
         return listOfNotNull(
             // immer
-            Link("Trovaprezzi", "https://www.trovaprezzi.it/categoria.aspx?libera=${enc(it)}&id=-1"),
+            Link("Trovaprezzi", "https://www.trovaprezzi.it/categoria.aspx?libera=${enc(it)}&id=-1",
+                waitMs = Config.SLOW_PAGE_WAIT_MS, scroll = true),   // 1.0.31: kam nur der Seitenkopf
             if (auto) null else Link("Google Shopping", "https://www.google.it/search?q=${enc(it)}&tbm=shop&hl=it&gl=it"),
             Link("Amazon.it", "https://www.amazon.it/s?k=${enc(it)}"),
             Link("Amazon.de", "https://www.amazon.de/s?k=${enc(de)}"),
@@ -59,7 +61,7 @@ object ShopLinks {
             Link("eBay.it", "https://www.ebay.it/sch/i.html?_nkw=${enc(it)}&LH_BIN=1$ebayCond", scroll = true),
             Link("eBay.de", "https://www.ebay.de/sch/i.html?_nkw=${enc(de)}&LH_BIN=1$ebayCond", scroll = true),
             // Geizhals: Suchseite zeigt nur Produkte -> das passendste Produkt oeffnen (Haendler-Liste mit Preisen)
-            Link("Geizhals", "https://geizhals.at/?fs=${enc(de)}", follow = de),
+            Link("Geizhals", "https://geizhals.at/?fs=${enc(de)}", follow = de, waitMs = Config.SLOW_PAGE_WAIT_MS),
             // je nach Produktart
             if (tool || other) Link("Leroy Merlin.it", "https://www.leroymerlin.it/search?q=${enc(it)}",
                 waitMs = Config.SLOW_PAGE_WAIT_MS, scroll = true) else null,

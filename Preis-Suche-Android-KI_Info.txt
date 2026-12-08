@@ -302,6 +302,13 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
     temperature nicht mehr an). "temperature": 0 beim Auslesen entfernt.
   - post(): lehnt die API einen Zusatz-Schalter ab (thinking, temperature, top_p, top_k), wird er weggelassen und
     neu gesendet (max. 3x) - damit stoppt so ein Fehler die Suche nicht mehr.
+  GETESTET am Handy: Suche "Atmos PICO plus 25/1-6" geht (15 s, 0,004 $, 7 Angebote, "ohne plus" richtig ÄHNLICH).
+08.12.2026 Version 1.0.31 (Nutzer: "Bau"), 3 Shop-Fehler aus dem Protokoll von 1.0.30:
+  - AliExpress: "/" im Begriff (25/1-6) gab "Seite nicht gefunden" -> "/" wird in der Adresse zu Leerzeichen.
+  - Trovaprezzi: nur 1700 Zeichen (Seitenkopf) -> waitMs 7 s + scroll wie Leroy Merlin.
+  - Geizhals: Sprung auf Produktseite klappte nicht (nur Trefferliste, Ab-Preis) -> waitMs 7 s, Muster
+    a\d{4,}.html ohne Bindestrich-Pflicht, "/" im Begriff wie Leerzeichen. Protokoll zeigt jetzt hinter Geizhals
+    "Produkt geoeffnet: ..." oder "kein Produkt-Link gefunden (Anzahl Links, Beispiel: ...)" (Page.note).
   NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?

@@ -12,6 +12,8 @@ import org.json.JSONObject
 
 /** Eine geladene Seite: sichtbarer Text + Links (Text -> Adresse). */
 class Page(val name: String, val url: String, val text: String, val links: String, val error: String = "") {
+    /** 1.0.31: Zusatz fuer das Protokoll (z.B. Geizhals: welches Produkt angesprungen wurde) */
+    var note: String = ""
     val ok: Boolean get() = text.length > 200
     /** Echte Trefferliste (kurze Seiten sind meist Robot-Pruefung, Cookie-Abfrage oder "keine Ergebnisse"). */
     val full: Boolean get() = text.length >= Config.PAGE_FULL_CHARS
@@ -36,9 +38,11 @@ class PageFetcher(private val ctx: Context) {
             cm.setCookie("https://www.google.it", "SOCS=CAI; Domain=.google.it; Path=/; Secure")
         } catch (_: Exception) { }
         val results = arrayOfNulls<Page>(links.size)
+        val notes = arrayOfNulls<String>(links.size)
         var open = links.size
         fun finish(i: Int, p: Page) {
             if (results[i] != null) return
+            p.note = notes[i] ?: ""
             results[i] = p
             open--
             if (open == 0) {
@@ -86,10 +90,17 @@ class PageFetcher(private val ctx: Context) {
                             try {
                                 view.evaluateJavascript(followJs(fol)) { raw ->
                                     val href = try { JSONArray("[$raw]").getString(0) } catch (_: Exception) { "" }
-                                    if (href.startsWith("http")) { followed = true; view.loadUrl(href) }
-                                    else grab(view, i, l, js, ::finish)
+                                    if (href.startsWith("http")) {
+                                        notes[i] = "Produkt geoeffnet: " + href.substringAfterLast('/').take(70)
+                                        followed = true; view.loadUrl(href)
+                                    } else {
+                                        val n = href.removePrefix("x|").split('|')
+                                        notes[i] = "kein Produkt-Link gefunden (" + n.getOrElse(0) { "?" } +
+                                            " Links, Beispiel: " + n.getOrElse(1) { "-" }.take(70) + ")"
+                                        grab(view, i, l, js, ::finish)
+                                    }
                                 }
-                            } catch (_: Exception) { grab(view, i, l, js, ::finish) }
+                                            } catch (_: Exception) { notes[i] = "Sprung-Fehler"; grab(view, i, l, js, ::finish) }
                         }, l.waitMs ?: Config.PAGE_SETTLE_MS)
                         return
                     }
@@ -160,18 +171,22 @@ class PageFetcher(private val ctx: Context) {
 
         /** Geizhals: Link zum Produkt (".../...-a1234567.html"), dessen Text die meisten Suchwoerter enthaelt. */
         fun followJs(term: String): String {
-            val q = JSONObject.quote(term.lowercase())
+            val q = JSONObject.quote(term.lowercase().replace('/', ' '))
+            // 1.0.31: Muster lockerer (a1234567.html auch ohne Bindestrich davor), "/" im Begriff wie Leerzeichen.
+            // Nichts gefunden -> "x|<Anzahl Links>|<Beispiel-Link mit Suchwort>" fuer das Protokoll
             return """
 (function(){
  var w = $q.split(/\s+/).filter(function(x){ return x.length > 1; });
- var best = '', bs = 0, as = document.querySelectorAll('a[href]');
+ var best = '', bs = 0, ex = '', as = document.querySelectorAll('a[href]');
  for (var i = 0; i < as.length; i++) {
-  var h = as[i].href; if (!/-a\d+\.html/.test(h)) continue;
+  var h = as[i].href;
   var t = (as[i].innerText || as[i].getAttribute('title') || '').toLowerCase(), s = 0;
   for (var k = 0; k < w.length; k++) if (t.indexOf(w[k]) >= 0) s++;
+  if (s > 0 && !ex) ex = h.replace(/^https?:\/\/[^\/]+/, '');
+  if (!/a\d{4,}\.html/.test(h)) continue;
   if (s > bs) { bs = s; best = h; }
  }
- return best;
+ return best || ('x|' + as.length + '|' + ex);
 })()
 """.trim()
         }

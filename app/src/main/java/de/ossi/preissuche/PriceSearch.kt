@@ -315,7 +315,7 @@ Antworte NUR mit JSON:
                 p.ok -> "nur ${p.text.length} Zeichen: \"" +
                     p.text.replace(Regex("\\s+"), " ").take(Config.PAGE_SNIPPET_CHARS) + "\""
                 else -> "leer/blockiert ${p.error}".trim()
-            })
+            } + if (p.note.isNotEmpty()) " | ${p.note}" else "")
         }
         val good = pages.filter { it.ok }
         if (good.isEmpty())
