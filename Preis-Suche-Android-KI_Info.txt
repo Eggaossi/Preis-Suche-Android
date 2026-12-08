@@ -429,7 +429,9 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
 08.12.2026: Beobachten-Pruefung 14:59 OK (Amazon.it 17,49, Pfeil "▲ 5,44" kam nur vom alten falschen Geizhals-Preis),
   zweite Pruefung 15:00 (Widget-Knopf gleich hinterher, im Hintergrund) "Kein Internet (Server nicht gefunden)".
   Verlauf-Kurve + "Tiefstpreis 12,05 am 08.12." werden angezeigt (Tiefstpreis ebenfalls vom alten Geizhals-Preis).
-GESAMMELT FUER DEN NAECHSTEN BUILD (5 von 6):
+08.12.2026: SHOPS WAEHLEN am Handy GESEHEN: 8 Quellen mit Preis je Shop (Amazon.de 17,91, Amazon.it 17,49, Trovaprezzi
+  26,90, eBay.it 30,02, eBay.de 34,56, Geizhals 12,05, Cyberport/AliExpress "zuletzt nichts").
+GESAMMELT FUER DEN NAECHSTEN BUILD (6 von 6):
   1. Zubehoer rutscht durch: "Trovaprezzi · Amazon.it Marketplace 12,13 AEHNLICH - Halterung fuer Shelly-Relais, kein Relais"
      -> App wirft Angebote raus, deren hinweis "kein <Produkt>", "Zubehör", "Halterung", "Ersatzteil", "Hülle", "Kabel fuer"
      sagt (Liste in Config), Prompt nochmal deutlich.
@@ -443,6 +445,8 @@ GESAMMELT FUER DEN NAECHSTEN BUILD (5 von 6):
   5. Netzfehler bei der Hintergrund-Pruefung ("Kein Internet (Server nicht gefunden)" im Hintergrund, Handy war online):
      alten Preis/Ergebnis behalten, Fehler grau "zuletzt ohne Netz, Preis von <Stand>" statt orange; WatchWorker gibt
      Result.retry() (WorkManager versucht spaeter neu, Backoff), Stand nicht ueberschreiben.
+  6. Preis OHNE bekannten Versand kennzeichnen (Geizhals 12,05 in SHOPS WAEHLEN sah billigster aus, Versand nach IT
+     unbekannt): ShopPrice/WatchItem merken "Versand bekannt"; LISTE, Shop-Auswahl und Widget zeigen "+ Versand?".
 
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
