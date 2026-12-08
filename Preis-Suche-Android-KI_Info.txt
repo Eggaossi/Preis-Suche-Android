@@ -341,7 +341,7 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   gewaehlt -> Suche startet sofort, KI ergaenzt "MINIX", 6 Angebote, 20 s, 0,005 $. Geizhals: Produktseite
   geoeffnet (minix-z300-0db-a3516764.html), Galaxus.at 359 EUR. Trovaprezzi 3261 Zeichen (kein Ablehnen-Knopf,
   Seite trotzdem lesbar). Neue Startseiten-Knoepfe am Handy gesehen.
-08.12.2026 Version 1.0.35 (Nutzer: "Bau, dann pausieren wir"):
+08.12.2026 Version 1.0.36 (Nutzer: "Bau, dann pausieren wir"; Build 35 scheiterte an Tippfehler in ShopLinks):
   - IM SHOP ÖFFNEN / Angebot antippen: Suchbegriff in die Zwischenablage (termIt fuer .it/Trovaprezzi/Leroy/
     AliExpress, sonst termDe), Meldung "Suchbegriff kopiert".
   - Geizhals-Angebote: Link auf Haendler fuehrte zu leerer Galaxus-Seite -> Geizhals-Produktseite oeffnen
