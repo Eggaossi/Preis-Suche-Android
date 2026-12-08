@@ -361,7 +361,9 @@ REGELN:
   Trefferliste ist KEIN Grund); "pruefen" nur bei unbekannten Shops außerhalb der Marktplätze. Schreib bei eBay/Amazon
   nichts wie "Bewertung nicht sichtbar" in "hinweis".
 - Aus JEDER Seite höchstens 3 Angebote: die 3 BILLIGSTEN passenden (Gesamtpreis mit Versand) - nicht die ersten,
-  nicht die gesponserten. Vergleiche nur im Kopf, schreib KEINEN Vergleich und keine Überlegungen auf.
+  nicht die gesponserten. Hat eine Seite passende Treffer (auch nur ähnliche), nimm von ihr MINDESTENS das billigste -
+  keine Seite mit Treffern weglassen.
+- Geizhals-Produktseite: die Händler-Liste mit Preisen und Versand nach $land nehmen ("shop" = Händler). Vergleiche nur im Kopf, schreib KEINEN Vergleich und keine Überlegungen auf.
   Insgesamt höchstens ${Config.EXTRACT_MAX_OFFERS}. "quelle" muss genau der Seitenname aus "=====" sein.
 - REIHENFOLGE in "angebote": abwechselnd nach Seiten - zuerst von JEDER Seite das billigste, dann von jeder Seite das
   zweitbilligste, dann das drittbilligste. So kommt jede Seite vor.
@@ -403,6 +405,7 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
         val body = JSONObject()
             .put("model", opt.model.id)
             .put("max_tokens", Config.EXTRACT_MAX_TOKENS)
+            .put("temperature", 0)   // 1.0.26: gleiche Seiten -> gleiche Antwort (vorher fiel eBay mal weg, mal nicht)
             .put("system", system)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", sb.toString())))
         val resp = post(body, opt.key, usage)

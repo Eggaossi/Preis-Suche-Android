@@ -61,6 +61,8 @@ class PageFetcher(private val ctx: Context) {
                 View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
             wv.layout(0, 0, w, h)
             var started = false
+            var followed = false      // Geizhals: Produktseite wird geladen
+            var afterFollow = false
             wv.webViewClient = object : WebViewClient() {
                 // Nur http(s) laden: Spruenge in Apps (aliexpress://, intent://) sperren, Seite bleibt stehen
                 override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
@@ -69,8 +71,28 @@ class PageFetcher(private val ctx: Context) {
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
-                    if (started) return
+                    if (started) {
+                        // 1.0.26: nach dem Sprung auf die Produktseite (follow) diese lesen
+                        if (followed && !afterFollow) {
+                            afterFollow = true
+                            handler.postDelayed({ grab(view, i, l, js, ::finish) }, Config.PAGE_SETTLE_MS)
+                        }
+                        return
+                    }
                     started = true
+                    val fol = l.follow
+                    if (fol != null) {
+                        handler.postDelayed({
+                            try {
+                                view.evaluateJavascript(followJs(fol)) { raw ->
+                                    val href = try { JSONArray("[$raw]").getString(0) } catch (_: Exception) { "" }
+                                    if (href.startsWith("http")) { followed = true; view.loadUrl(href) }
+                                    else grab(view, i, l, js, ::finish)
+                                }
+                            } catch (_: Exception) { grab(view, i, l, js, ::finish) }
+                        }, l.waitMs ?: Config.PAGE_SETTLE_MS)
+                        return
+                    }
                     val fill = l.fill
                     if (fill != null) {
                         // Seite ohne Such-Adresse (second-hand.it): Begriff ins Suchfeld schreiben, "finden" druecken,
@@ -135,6 +157,24 @@ class PageFetcher(private val ctx: Context) {
         const val SCROLL_JS = "(function(){var i=0;var t=setInterval(function(){i++;" +
             "var h=Math.max(document.body.scrollHeight,document.documentElement.scrollHeight);" +
             "window.scrollTo(0,h*i/4);if(i>=4)clearInterval(t);},400);return 'ok';})()"
+
+        /** Geizhals: Link zum Produkt (".../...-a1234567.html"), dessen Text die meisten Suchwoerter enthaelt. */
+        fun followJs(term: String): String {
+            val q = JSONObject.quote(term.lowercase())
+            return """
+(function(){
+ var w = $q.split(/\s+/).filter(function(x){ return x.length > 1; });
+ var best = '', bs = 0, as = document.querySelectorAll('a[href]');
+ for (var i = 0; i < as.length; i++) {
+  var h = as[i].href; if (!/-a\d+\.html/.test(h)) continue;
+  var t = (as[i].innerText || as[i].getAttribute('title') || '').toLowerCase(), s = 0;
+  for (var k = 0; k < w.length; k++) if (t.indexOf(w[k]) >= 0) s++;
+  if (s > bs) { bs = s; best = h; }
+ }
+ return best;
+})()
+""".trim()
+        }
 
         /** Suchfeld fuellen und absenden (fuer Seiten ohne Such-Adresse). */
         fun fillJs(term: String): String {

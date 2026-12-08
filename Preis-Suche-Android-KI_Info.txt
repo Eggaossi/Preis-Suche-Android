@@ -273,6 +273,16 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   JSON kam zufaellig noch mit).
 08.12.2026 Version 1.0.25 (Fehlerbehebung): Begriffe-Regeln als "system", Eingabe allein als user-Nachricht.
   NUR gebaut, NICHT am Handy getestet.
+08.12.2026: 1.0.25 am Handy GETESTET: Begriffe sauber ("end_turn [text]" JSON, 54 Tokens, mit "Grundfos"). ABER nur
+  4 Angebote, eBay fehlte trotz geladener Seiten (10.377/9.481 Zeichen) - Haiku schwankt bei gleichen Seiten.
+08.12.2026 Version 1.0.26 (Nutzer: "Ja bau"):
+  (1) Auslesen mit "temperature": 0.
+  (2) Prompt: jede Seite mit Treffern (auch aehnliche) liefert mindestens ihr billigstes; Geizhals-Produktseite =
+      Haendler-Liste nehmen.
+  (3) Geizhals: ShopLinks.Link.follow = Suchbegriff -> PageFetcher.followJs sucht auf der Trefferliste den Produktlink
+      (-a<nr>.html) mit den meisten Suchwoertern, laedt ihn und liest DIESE Seite (Haendler mit Preisen). Kein Treffer ->
+      Suchseite wie bisher. Scrollen bei Geizhals dafuer aus.
+  NUR gebaut, NICHT am Handy getestet (Geizhals-Linkmuster -a<nr>.html nicht live geprueft).
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).
