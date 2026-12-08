@@ -321,6 +321,9 @@ Lies daraus die Angebote für das gesuchte Produkt heraus, wie ein Mensch, der d
 REGELN:
 - Nur Angebote, die zum gesuchten Produkt passen. Kein Zubehör/Verbrauchsmaterial dafür, keine ganz anderen Produkte.
   Ist das Produkt nur als Art bekannt (keine Marke), nimm passende Produkte dieser Art mit "aehnlich": true.
+  "aehnlich": false, wenn Modell/Typbezeichnung gleich ist (z.B. "Alpha2 25-40 180"), auch wenn der Hersteller im
+  Angebot fehlt oder anders geschrieben ist. "aehnlich": true nur bei anderer Baugroesse/Variante/Serie oder
+  Nachbau ("kompatibel", "Ersatz fuer").
 - Zustand: $zustand. Bei eBay keine laufenden Auktionen ("Sofort-Kaufen" ist ok); "verkaeufer": gewerblich/privat wenn erkennbar.
 - Preis in Euro so wie angezeigt. "versand": Versandkosten nach $land, wenn auf der Seite steht (z.B. "spedizione gratuita" = 0,
   "+ 4,90 € spedizione", "Versand nach Italien"); sonst null. Bei amazon.de: Lieferung nach $land nur, wenn erkennbar.

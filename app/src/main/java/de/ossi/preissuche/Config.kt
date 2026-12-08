@@ -80,6 +80,11 @@ object Config {
     const val EXTRACT_MAX_TOKENS = 12000
     /** Hoechstens so viele Angebote insgesamt (je Seite 3, abwechselnd nach Seiten). */
     const val EXTRACT_MAX_OFFERS = 20
+    /** 1.0.21: geschaetzter Versand fuer Angebote ohne Versandangabe (Vergleich mit dem Bestpreis) */
+    const val SHIPPING_GUESS = 15.0
+    /** 1.0.21: Warnung "TEUER", wenn ein anderes Angebot mind. so viel Prozent UND Euro billiger ist */
+    const val EXPENSIVE_PCT = 20
+    const val EXPENSIVE_MIN_EUR = 20.0
     /** So viel vom Anfang der Antwort kommt ins Protokoll (sieht man, ob Claude vor der Liste schwafelt). */
     const val ANSWER_START_CHARS = 200
     /** Bei Netzfehler so lange warten, dann einmal neu versuchen. */

@@ -226,6 +226,15 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
       Facebook Gruppen (Beitragssuche) - Anmeldung noetig, nur im Browser/FB-App. Prompt: Flohmarkt-Regeln (gebraucht,
       privat, shop = Ort, Abholung, keine Gesuche/Platzhalterpreise 0/1/123/1.234/99.999).
   second-hand.it-Suche per Adresse (?q=) geht NICHT (Cloud-Browser). NUR gebaut, NICHT am Handy getestet.
+08.12.2026 Version 1.0.21 (Nutzer: "Ja richten aber sofort", Anlass Suche "Alpha2 25-40 180": BESTER = Leroy Merlin
+  398 EUR, alle anderen "aehnlich"; Marktpreis laut Websuche ca. 115-180 EUR):
+  (1) Bestpreis: genau passendes Angebot ohne Versandangabe gewinnt, wenn Preis + Config.SHIPPING_GUESS (15 EUR) billiger
+      ist als das beste genau passende mit Versand (Karte zeigt dann "GUENSTIGSTER PREIS · VERSAND UNBEKANNT").
+  (2) Warnzeile in der Bester-Karte: "TEUER: andere Angebote ab x EUR (aehnlich/Versand unklar) - unten pruefen", wenn ein
+      anderes Angebot mind. Config.EXPENSIVE_PCT 20 % UND EXPENSIVE_MIN_EUR 20 EUR billiger ist.
+  (3) Prompt (Seiten auslesen): "aehnlich" false bei gleicher Modell-/Typbezeichnung, auch ohne Hersteller im Angebot;
+      true nur bei anderer Baugroesse/Variante/Serie oder Nachbau.
+  Kein Mockup (Nutzer wollte sofort), nur eine Textzeile in der Karte. NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

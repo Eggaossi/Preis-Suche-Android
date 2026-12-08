@@ -690,10 +690,25 @@ class MainActivity : BaseActivity() {
             val sf = sourceFilter
             val shown = if (sf == null) r.offers else groups[sf].orEmpty().ifEmpty { r.offers }
             // Bester Preis = guenstigstes genau passendes Angebot mit bekanntem Versand, nicht "Shop pruefen"
-            val bestOffer = shown.firstOrNull { !it.doubtful && it.shipping != null && !it.similar }
-                ?: shown.firstOrNull { !it.doubtful && it.shipping != null }
-                ?: shown.firstOrNull { !it.doubtful } ?: shown.first()
-            results.addView(bestCard(bestOffer), lp(MATCH, WRAP).apply { topMargin = dp(8) })
+            val exactKnown = shown.firstOrNull { !it.doubtful && it.shipping != null && !it.similar }
+            // 1.0.21: genau passendes Angebot ohne bekannten Versand gewinnt, wenn es auch mit geschaetztem Versand
+            // (Config.SHIPPING_GUESS) noch billiger ist als das beste mit bekanntem Versand
+            val exactUnknown = shown.filter { !it.doubtful && it.shipping == null && !it.similar }.minByOrNull { it.price }
+            val bestOffer = when {
+                exactKnown != null && exactUnknown != null &&
+                    exactUnknown.price + Config.SHIPPING_GUESS < exactKnown.total -> exactUnknown
+                exactKnown != null -> exactKnown
+                exactUnknown != null -> exactUnknown
+                else -> shown.firstOrNull { !it.doubtful && it.shipping != null }
+                    ?: shown.firstOrNull { !it.doubtful } ?: shown.first()
+            }
+            // 1.0.21: Warnung, wenn andere (aehnliche / Versand unklar) Angebote deutlich billiger sind
+            val cheapest = shown.filter { it !== bestOffer && !it.doubtful }.minByOrNull { it.total }
+            val warnCheaper = cheapest?.takeIf {
+                it.total < bestOffer.total * (1 - Config.EXPENSIVE_PCT / 100.0) &&
+                    bestOffer.total - it.total >= Config.EXPENSIVE_MIN_EUR
+            }
+            results.addView(bestCard(bestOffer, warnCheaper), lp(MATCH, WRAP).apply { topMargin = dp(8) })
             val rest = shown.filter { it !== bestOffer }
             if (rest.isNotEmpty()) {
                 results.addView(caption(if (sf == null) "WEITERE ANGEBOTE" else "WEITERE BEI ${sf.uppercase(loc)}").apply {
@@ -759,7 +774,7 @@ class MainActivity : BaseActivity() {
             maxLines = 1
         }
 
-    private fun bestCard(o: Offer): View {
+    private fun bestCard(o: Offer, cheaper: Offer? = null): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(9), dp(12), dp(10))
@@ -782,6 +797,16 @@ class MainActivity : BaseActivity() {
         row.addView(left, lp(0, WRAP, 1f))
         row.addView(glow(priceText(o.total, 22f, pal.acc), 10f, 0xD0), lp(WRAP, WRAP).apply { leftMargin = dp(8) })
         card.addView(row, lp(MATCH, WRAP).apply { topMargin = dp(3) })
+        if (cheaper != null) {
+            val why = when {
+                cheaper.similar && cheaper.shipping == null -> "ähnlich, Versand unklar"
+                cheaper.similar -> "ähnlich"
+                cheaper.shipping == null -> "Versand unklar"
+                else -> shopName(cheaper)
+            }
+            card.addView(label("TEUER: andere Angebote ab ${euro(cheaper.total)} ($why) - unten prüfen",
+                11.5f, pal.warn, true), lp(MATCH, WRAP).apply { topMargin = dp(5) })
+        }
         card.addView(button("IM SHOP ÖFFNEN", true) { open(o) }.apply {
             letterSpacing = 0.12f
             background = knob(pal.acc, true, 20f)
