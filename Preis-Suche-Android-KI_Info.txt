@@ -235,6 +235,17 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
   (3) Prompt (Seiten auslesen): "aehnlich" false bei gleicher Modell-/Typbezeichnung, auch ohne Hersteller im Angebot;
       true nur bei anderer Baugroesse/Variante/Serie oder Nachbau.
   Kein Mockup (Nutzer wollte sofort), nur eine Textzeile in der Karte. NUR gebaut, NICHT am Handy getestet.
+08.12.2026: 1.0.21 am Handy GETESTET (Alpha2 25-40 180): Warnzeile TEUER erscheint ("andere Angebote ab 103,10 EUR
+  (aehnlich)"), BESTER aber Amazon.it 431,25 ("Titel fehlerhaft, Modell passt"); echte Originale (eBay ca. 176 EUR) fehlten.
+  Protokoll: eBay.it/.de "nur Gebrauchtware oder Ersatzteile" (Sortierung billigste zuerst, kein Neu-Filter), Leroy Merlin
+  nur Seitenkopf (2.943 Zeichen, Oeffnungszeiten Udine), Begriffe max_tokens mit LEERER Antwort (1.000 Tokens).
+08.12.2026 Version 1.0.22 (Nutzer: "Ja bau, wir optimieren"):
+  (1) eBay: Sortierung "Beste Ergebnisse" (ohne _sop=15), bei nur Neu LH_ItemCondition=1000.
+  (2) Leroy Merlin: ShopLinks.Link.waitMs = Config.SLOW_PAGE_WAIT_MS 7 s statt PAGE_SETTLE_MS 2,5 s.
+  (3) Begriffe: "thinking": {"type":"disabled"}, TERMS_MAX_TOKENS 300; lehnt die API den Schalter ab -> einmal ohne,
+      mit TERMS_MAX_TOKENS_FALLBACK 1000 (Protokoll "ohne thinking-Schalter neu"). Protokoll zeigt jetzt die Block-Typen
+      der Antwort, z.B. "end_turn [text]".
+  NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

@@ -76,6 +76,8 @@ object Config {
     const val PAGE_MAX_LINKS = 60
     /** Nach dem Absenden der Suche (second-hand.it) so lange auf die Treffer warten. */
     const val FILL_WAIT_MS = 4000L
+    /** 1.0.22: Wartezeit fuer langsame Seiten (Leroy Merlin laedt die Trefferliste spaet nach) */
+    const val SLOW_PAGE_WAIT_MS = 7000L
     /** Auslesen der Seiten: Antwort darf lang sein (bis 12 Angebote). */
     const val EXTRACT_MAX_TOKENS = 12000
     /** Hoechstens so viele Angebote insgesamt (je Seite 3, abwechselnd nach Seiten). */
@@ -110,7 +112,9 @@ object Config {
     /** So viel vom Anfang kurzer Seiten kommt ins Protokoll (um Robot-Pruefungen zu erkennen). */
     const val PAGE_SNIPPET_CHARS = 150
     /** Kurze Suchbegriffe aus getipptem Text (Haiku, sehr billig). */
-    const val TERMS_MAX_TOKENS = 1000
+    const val TERMS_MAX_TOKENS = 300
+    /** ohne thinking-Schalter (falls die API ihn ablehnt) wie bisher 1000 */
+    const val TERMS_MAX_TOKENS_FALLBACK = 1000
 
     const val ZOOM_MIN = 70
     const val ZOOM_MAX = 200

@@ -82,7 +82,7 @@ class PageFetcher(private val ctx: Context) {
                         return
                     }
                     // Seiten laden Preise oft per JavaScript nach: kurz warten, dann Text holen
-                    handler.postDelayed({ grab(view, i, l, js, ::finish) }, Config.PAGE_SETTLE_MS)
+                    handler.postDelayed({ grab(view, i, l, js, ::finish) }, l.waitMs ?: Config.PAGE_SETTLE_MS)
                 }
             }
             // Notbremse: nach PAGE_TIMEOUT_MS nehmen, was da ist

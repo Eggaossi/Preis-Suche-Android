@@ -198,12 +198,20 @@ Fernseher, Kaffeemaschine = technik; Schleifklotz, Akkuschrauber, Zange, Dübel 
 (z.B. "MINIX Z300-0dB" = Mini-PC), nimm die Art des Produkts.
 Antworte NUR mit dem JSON, ohne Erklärung: {"de":"Suchbegriff deutsch","it":"Suchbegriff italienisch","art":"pc"}
 """.trim()
+            // 1.0.22: ohne "Nachdenken" - vorher kam einmal max_tokens mit LEERER Antwort (1000 Tokens verbraucht,
+            // vermutlich alles im Denk-Block). Lehnt die API den Schalter ab, einmal ohne ihn.
             val body = JSONObject().put("model", m.id).put("max_tokens", Config.TERMS_MAX_TOKENS)
+                .put("thinking", JSONObject().put("type", "disabled"))
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
-            val resp = post(body, key, usage)
+            val resp = try { post(body, key, usage) } catch (e: Exception) {
+                usage.note("ohne thinking-Schalter neu: " + (e.message ?: "").take(80))
+                body.remove("thinking"); body.put("max_tokens", Config.TERMS_MAX_TOKENS_FALLBACK); post(body, key, usage)
+            }
             addUsage(resp, m, usage)
             val txt = textOf(resp)
-            usage.note(resp.optString("stop_reason") + ": \"" + txt.replace(Regex("\\s+"), " ").take(Config.ANSWER_START_CHARS) + "\"")
+            val types = resp.optJSONArray("content")?.let { c -> (0 until c.length()).joinToString(",") {
+                c.optJSONObject(it)?.optString("type") ?: "" } } ?: ""
+            usage.note(resp.optString("stop_reason") + " [" + types + "]: \"" + txt.replace(Regex("\\s+"), " ").take(Config.ANSWER_START_CHARS) + "\"")
             val j = extractJson(txt) ?: JSONObject()
             if (j.length() == 0) usage.note("Kein JSON - nehme den Text als Begriff")
             val de = j.optString("de").trim().ifBlank { fallback }
