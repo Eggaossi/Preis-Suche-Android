@@ -209,6 +209,23 @@ keine echte Suche gemacht (in der KI-Umgebung kein Handy/kein API-Schluessel).
       eine graue Zeile (Produkt · n Angebote | s · $), Quellen- und Reiter-Reihe zusammen (ohne Angebot grau "0",
       nicht geladen grau "X"), Bester-Karte kleiner, weitere Angebote als Zeilen mit Trennstrich ohne Pfeil-Knopf.
   NUR gebaut, NICHT am Handy getestet.
+08.12.2026: 1.0.19 am Handy GETESTET: kompakte Ansicht ok (7 Angebote je Bildschirm), Art pc, Begriffe end_turn,
+  keine Werbe-Namen. FEHLER: "[Bewertungen] keine eBay-Angebotslinks" - alle eBay-Angebote zeigten auf die SUCHSEITE
+  (die ersten 60 Links sind Menue/Filter, /itm/ kam nicht dran). compicool doppelt (eBay.it + eBay.de, 502,80).
+  Nutzer fragte nach Gebraucht: bisher nur Prompt-Hinweis, gleiche Seiten. Wunsch: second-hand.it (Suedtirols
+  Online-Flohmarkt), Facebook (Marketplace/Gruppen), Kleinanzeigen.
+08.12.2026 Version 1.0.20 (Nutzer: "Bau"):
+  (1) PageFetcher-JS: Angebotslinks zuerst (Regex /itm/ /dp/ /item/ /s-anzeige/ /ad/<nr> -<nr>.htm ...), doppelte Adressen weg,
+      Linktext auch aus aria-label. Prompt: Link zum EINZELNEN Angebot nehmen.
+  (2) Doppelte: gleiche eBay-Artikelnummer oder eBay.it/eBay.de mit gleichem Gesamtpreis = 1 Angebot.
+  (3) Gebraucht (ShopLinks.forSearch wantNew/wantUsed): nur Gebraucht -> eBay LH_ItemCondition 3000|2500|2000-2030;
+      Gebraucht an -> second-hand.it (keine Such-Adresse: Link.fill, PageFetcher.fillJs tippt Begriff ins Feld,
+      Config.FILL_WAIT_MS 4 s), Subito.it /annunci-trentino-alto-adige/vendita/usato/?q= (Cloud-Browser: 125 Treffer,
+      z.B. Mafell Dobbiaco), Kleinanzeigen /s-versand:ja/<wort-wort>/k0 (Cloud-Browser: Treffer GESEHEN), bei pc
+      Back Market /it-it/search?q= (NICHT geprueft). SELBST SCHAUEN zusaetzlich Facebook Marketplace (brunico) und
+      Facebook Gruppen (Beitragssuche) - Anmeldung noetig, nur im Browser/FB-App. Prompt: Flohmarkt-Regeln (gebraucht,
+      privat, shop = Ort, Abholung, keine Gesuche/Platzhalterpreise 0/1/123/1.234/99.999).
+  second-hand.it-Suche per Adresse (?q=) geht NICHT (Cloud-Browser). NUR gebaut, NICHT am Handy getestet.
 Offen / zu pruefen am Handy:
 - Schluessel eintragen, "Testen", erste Suche: kommt eine Liste? stimmen Preise/Links?
 - Kosten je Suche mit der Console vergleichen (Protokoll).

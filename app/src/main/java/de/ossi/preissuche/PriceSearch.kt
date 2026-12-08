@@ -327,6 +327,14 @@ REGELN:
 - "link": NUR die Nummer des passenden Links zum Angebot (z.B. 17), KEINE Adresse schreiben. Passt keiner: 0.
 - Halte alles knapp: "hinweis" je Angebot hoechstens 8 Woerter, oft leer. Keine Erklaerungen ausserhalb des JSON.
 - "quelle": Name der Seite (z.B. Trovaprezzi, eBay.it); "shop": Händler, wenn genannt, sonst die Seite.
+- Flohmärkte (second-hand.it, Subito.it, Kleinanzeigen, Facebook): "zustand" "gebraucht" (außer "neu"/"OVP" steht dabei),
+  "verkaeufer" "privat" oder "gewerblich", "shop" = Ort des Verkäufers (z.B. "Gsies", "Bruneck (BZ)").
+  second-hand.it und Subito Südtirol/Trentino: "versand" 0 und "lieferzeit" "Abholung in <Ort>", wenn kein Versand genannt.
+  Kleinanzeigen (Deutschland): "versand" null, "hinweis" "Versand nach Italien nach Absprache".
+  Gesuche ("Suche ...", "cerco ...") und Mietangebote sind KEINE Angebote. Platzhalterpreise (0 €, 1 €, 123 €, 1.234 €,
+  99.999 €) nicht nehmen.
+- Link: nimm bei jedem Angebot die Nummer des Links zum EINZELNEN Angebot (eBay "/itm/", Amazon "/dp/",
+  Kleinanzeigen "/s-anzeige/", second-hand.it "/ad/"), nicht die Suchseite.
   ACHTUNG eBay: Wörter wie "Anzeige", "Sponsorizzato", "Gesponsert" (auch rückwärts geschrieben, z.B. "egieznA",
   "otazzirosnopS") sind Werbe-Kennzeichen, KEIN Händlername.
 - Erfinde NIE Preise oder Shops - nur was im Text steht. Lieber weniger Angebote als falsche.
@@ -414,7 +422,15 @@ Antworte NUR mit diesem JSON, beginne sofort mit {:
             // Doppelte (gleicher Shop, gleicher Gesamtpreis, z.B. AliExpress ueber Trovaprezzi und direkt):
             // das direkte Angebot behalten
             .sortedBy { if (it.source.equals(it.shop, true)) 0 else 1 }
-            .distinctBy { it.shop.lowercase().replace(Regex("[^a-z0-9]"), "") + "|" + Math.round(it.total * 100) }
+            // eBay.it und eBay.de zeigen oft dasselbe Angebot: gleiche Artikelnummer oder gleicher Preis = doppelt (1.0.20)
+            .distinctBy { o ->
+                val itm = Regex("/itm/(?:[^/?]*/)?(\\d{9,})").find(o.url)?.groupValues?.get(1)
+                when {
+                    itm != null -> "ebay-itm|$itm"
+                    o.source.startsWith("ebay", true) && o.shop.startsWith("ebay", true) -> "ebay|" + Math.round(o.total * 100)
+                    else -> o.shop.lowercase().replace(Regex("[^a-z0-9]"), "") + "|" + Math.round(o.total * 100)
+                }
+            }
             .sortedWith(compareBy<Offer>({ it.shipping == null }, { it.total }))
         val secs = ((System.currentTimeMillis() - start) / 1000).toInt()
         return SearchResult(json.optString("produkt").ifBlank { terms.main }, offers, json.optString("hinweis"),

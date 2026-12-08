@@ -74,6 +74,8 @@ object Config {
     /** Je Seite hoechstens so viel Text und Links an Claude (Kosten!). */
     const val PAGE_MAX_CHARS = 12_000
     const val PAGE_MAX_LINKS = 60
+    /** Nach dem Absenden der Suche (second-hand.it) so lange auf die Treffer warten. */
+    const val FILL_WAIT_MS = 4000L
     /** Auslesen der Seiten: Antwort darf lang sein (bis 12 Angebote). */
     const val EXTRACT_MAX_TOKENS = 12000
     /** Hoechstens so viele Angebote insgesamt (je Seite 3, abwechselnd nach Seiten). */

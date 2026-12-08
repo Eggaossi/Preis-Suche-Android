@@ -71,6 +71,16 @@ class PageFetcher(private val ctx: Context) {
                 override fun onPageFinished(view: WebView, url: String) {
                     if (started) return
                     started = true
+                    val fill = l.fill
+                    if (fill != null) {
+                        // Seite ohne Such-Adresse (second-hand.it): Begriff ins Suchfeld schreiben, "finden" druecken,
+                        // dann warten, bis die Treffer da sind
+                        handler.postDelayed({
+                            try { view.evaluateJavascript(fillJs(fill), null) } catch (_: Exception) { }
+                            handler.postDelayed({ grab(view, i, l, js, ::finish) }, Config.FILL_WAIT_MS)
+                        }, Config.PAGE_SETTLE_MS)
+                        return
+                    }
                     // Seiten laden Preise oft per JavaScript nach: kurz warten, dann Text holen
                     handler.postDelayed({ grab(view, i, l, js, ::finish) }, Config.PAGE_SETTLE_MS)
                 }
@@ -113,6 +123,24 @@ class PageFetcher(private val ctx: Context) {
     }
 
     companion object {
+        /** Suchfeld fuellen und absenden (fuer Seiten ohne Such-Adresse). */
+        fun fillJs(term: String): String {
+            val q = JSONObject.quote(term)
+            return """
+(function(){
+ var i = document.querySelector('input[placeholder*="finden"],input[type=search],input[name=q],input[name=search],input[type=text]');
+ if (!i) return 'kein Feld';
+ i.focus(); i.value = $q;
+ i.dispatchEvent(new Event('input', {bubbles:true})); i.dispatchEvent(new Event('change', {bubbles:true}));
+ var f = i.form; var b = (f && f.querySelector('button,[type=submit]')) || document.querySelector('button[aria-label*="finden"]');
+ if (b) { b.click(); return 'geklickt'; }
+ if (f) { f.submit(); return 'gesendet'; }
+ i.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', keyCode:13, which:13, bubbles:true}));
+ return 'enter';
+})()
+""".trimIndent()
+        }
+
         /**
          * eBay-Angebotsseite: zuerst der Haendlerkasten (Elemente mit "seller" in der Klasse/Test-ID), dann die
          * ganze Seite (bis SELLER_MAX_CHARS) - der Kasten steht auf der Webseite weit unten (1.0.17 fand nichts).
@@ -133,12 +161,19 @@ class PageFetcher(private val ctx: Context) {
         private val JS = """
 (function(){
  var t = document.body ? (document.body.innerText || document.body.textContent || '') : '';
- var a = []; var ls = document.querySelectorAll('a[href]');
- for (var i = 0; i < ls.length && a.length < ${Config.PAGE_MAX_LINKS}; i++) {
-  var x = ls[i]; var s = (x.innerText || '').trim().replace(/\s+/g, ' ');
-  if (s.length > 12 && x.href.indexOf('http') == 0)
-   a.push(s.substring(0, 110) + ' -> ' + x.href.split('#')[0].substring(0, 800));
+ // Angebotslinks (eBay /itm/, Amazon /dp/, AliExpress /item/, Kleinanzeigen /s-anzeige/, second-hand.it /ad/,
+ // Subito ...-123.htm) ZUERST, dann der Rest - sonst fuellen Menue-Links die 60 Plaetze (1.0.19: keine /itm/-Links)
+ var P = /\/itm\/|\/dp\/|\/gp\/product\/|\/item\/|\/s-anzeige\/|\/ad\/\d|-\d{6,}\.htm|\/p\/|\/prodotti\/|\/product/i;
+ var first = [], rest = [], seen = {}; var ls = document.querySelectorAll('a[href]');
+ for (var i = 0; i < ls.length; i++) {
+  var x = ls[i]; var h = x.href.split('#')[0]; if (h.indexOf('http') != 0 || seen[h]) continue;
+  var s = (x.innerText || x.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ');
+  if (s.length <= 12) continue;
+  seen[h] = 1;
+  var line = s.substring(0, 110) + ' -> ' + h.substring(0, 800);
+  if (P.test(h)) first.push(line); else rest.push(line);
  }
+ var a = first.concat(rest).slice(0, ${Config.PAGE_MAX_LINKS});
  return JSON.stringify({ t: t.substring(0, ${Config.PAGE_MAX_CHARS}), a: a.join('\n') });
 })()
 """.trimIndent()

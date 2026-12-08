@@ -517,7 +517,8 @@ class MainActivity : BaseActivity() {
             val t0 = System.currentTimeMillis()
             val f = PageFetcher(this)
             fetcher = f
-            f.fetchAll(ShopLinks.forSearch(terms.termIt, terms.termDe, terms.kind)) { pages ->
+            f.fetchAll(ShopLinks.forSearch(terms.termIt, terms.termDe, terms.kind,
+                wantNew = opt.wantNew, wantUsed = opt.wantUsed)) { pages ->
                 fetcher = null
                 if (isDestroyed) {
                     searching = false
